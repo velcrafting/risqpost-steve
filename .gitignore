@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+.agent-runs/
+.agent-context/
+work/
+.eve/
+.vercel/
+.output/
+dist/

@@ -1,0 +1,58 @@
+{
+  "$schema": "./contracts/schemas/repo-profile.schema.json",
+  "templateName": "Maintained Project Scaffold",
+  "purpose": "Maintained risqpost-steve project.",
+  "project": {
+    "id": "d53ba8c3-efb2-43d3-ba21-079abd4dd391",
+    "name": "risqpost-steve",
+    "kind": "standard"
+  },
+  "publication": {
+    "state": "local",
+    "repository": null,
+    "surfaces": [],
+    "title": "risqpost-steve",
+    "summary": "Local project; public summary has not been selected.",
+    "consent": {
+      "metadataSync": false
+    }
+  },
+  "rootPolicy": {
+    "keepAtRoot": [
+      ".gitattributes",
+      ".gitignore",
+      "AGENTS.md",
+      "README.md",
+      "REPO_PROFILE.json",
+      "contracts",
+      "docs",
+      "scripts",
+      "src"
+    ],
+    "rootDocsAllowed": [],
+    "note": "Generated baseline; project owners extend applicable files and checks."
+  },
+  "canonicalPaths": {
+    "docs": "docs/",
+    "decisions": "docs/decisions.md",
+    "profileSchema": "contracts/schemas/repo-profile.schema.json"
+  },
+  "commands": {
+    "validateProject": "python3 scripts/validate_project.py ."
+  },
+  "readFirst": [
+    "README.md",
+    "AGENTS.md",
+    "REPO_PROFILE.json",
+    "docs/decisions.md"
+  ],
+  "governanceLocked": [
+    "REPO_PROFILE.json"
+  ],
+  "downstreamScopes": [],
+  "forbiddenRootDirectoriesBeforeProjectAdoption": [],
+  "allowedTemplatePlaceholders": [],
+  "qualityGate": [
+    "python3 scripts/validate_project.py ."
+  ]
+}

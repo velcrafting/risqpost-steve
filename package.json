@@ -1,0 +1,22 @@
+{
+  "name": "risqpost-steve",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Steve from risqpost: an open-source Slack agent, built on eve, that brings a decision to you where you work.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ai": "7.0.187",
+    "eve": "1.6.1",
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "dev": "eve dev",
+    "info": "eve info",
+    "build": "eve build",
+    "check": "python3 scripts/validate_project.py . && eve info && eve build"
+  }
+}
