@@ -17,6 +17,11 @@
     "dev": "eve dev",
     "info": "eve info",
     "build": "eve build",
-    "check": "python3 scripts/validate_project.py . && eve info && eve build"
+    "typecheck": "tsc",
+    "check": "python3 scripts/validate_project.py . && tsc && EVE_TELEMETRY_DISABLED=1 eve info && EVE_TELEMETRY_DISABLED=1 eve build"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2"
   }
 }

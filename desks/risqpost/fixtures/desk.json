@@ -1,0 +1,243 @@
+{
+  "desk": {
+    "id": "risqpost",
+    "label": "risqpost: brand replies",
+    "group_word": "account"
+  },
+  "people": [
+    {
+      "id": "p-reviewer",
+      "display_name": "Mara Quill",
+      "role": "reviewer"
+    },
+    {
+      "id": "p-approver",
+      "display_name": "Ilya Brandt",
+      "role": "approver"
+    },
+    {
+      "id": "p-lead",
+      "display_name": "Dana Okafor",
+      "role": "lead"
+    },
+    {
+      "id": "p-legal",
+      "display_name": "Priya Nair",
+      "role": "legal"
+    },
+    {
+      "id": "p-owner",
+      "display_name": "Sam Reyes",
+      "role": "account owner"
+    }
+  ],
+  "checks": [
+    {
+      "id": "length",
+      "kind": "max_length",
+      "limit": 280,
+      "message": "The reply is longer than 280 characters."
+    },
+    {
+      "id": "no-promise",
+      "kind": "banned_phrase",
+      "phrases": [
+        "guarantee",
+        "we promise",
+        "refund is on its way"
+      ],
+      "message": "The reply makes a promise the brand's rules don't allow."
+    },
+    {
+      "id": "no-dm-ask",
+      "kind": "banned_phrase",
+      "phrases": [
+        "send us your password",
+        "share your seed phrase"
+      ],
+      "message": "The reply asks for something the brand never asks for."
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-personal",
+      "label": "Personal account",
+      "visible_to": [
+        "p-owner"
+      ],
+      "deciders": [
+        "p-owner"
+      ],
+      "approvers": [
+        "p-owner"
+      ],
+      "second_approval": false,
+      "checks": [
+        "length"
+      ],
+      "escalation_reasons": []
+    },
+    {
+      "id": "g-brand",
+      "label": "Brand account",
+      "visible_to": "all",
+      "deciders": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "approvers": [
+        "p-approver",
+        "p-lead"
+      ],
+      "second_approval": true,
+      "checks": [
+        "length",
+        "no-promise",
+        "no-dm-ask"
+      ],
+      "escalation_reasons": [
+        {
+          "id": "r-legal",
+          "label": "Needs a legal view",
+          "to": "p-legal"
+        },
+        {
+          "id": "r-lead",
+          "label": "Needs the team lead",
+          "to": "p-lead"
+        }
+      ]
+    },
+    {
+      "id": "g-second",
+      "label": "Second account",
+      "visible_to": [
+        "p-owner"
+      ],
+      "deciders": [
+        "p-owner"
+      ],
+      "approvers": [
+        "p-owner"
+      ],
+      "second_approval": false,
+      "checks": [
+        "length"
+      ],
+      "escalation_reasons": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "c-101",
+      "group": "g-brand",
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": 40,
+      "title": "A customer asks when the delayed order ships",
+      "item": {
+        "text": "Ordered three weeks ago and still nothing. Does anyone at Cedarline read these?",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "A direct complaint with a question. The reply target for the brand account is one hour.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Apologise and ask for the order number",
+          "text": "Sorry for the wait. Please send us your order number by direct message and we will check today."
+        },
+        {
+          "id": "b",
+          "label": "Point to the delivery page",
+          "text": "Sorry for the delay. Current delivery times are on our help page, and we are happy to check your order."
+        }
+      ]
+    },
+    {
+      "id": "c-102",
+      "group": "g-brand",
+      "waiting_on": "p-reviewer",
+      "priority": "urgent",
+      "due_in_minutes": 15,
+      "title": "A post claims Cedarline leaked customer emails",
+      "item": {
+        "text": "Heard Cedarline leaked a load of customer emails last night. Anyone else get spam?",
+        "author": "A member of the public",
+        "link": null
+      },
+      "why": "A claim about a data leak. The brand's rules send this to Legal before any reply.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Holding reply",
+          "text": "Thanks for raising this. We are looking into it and will share what we find."
+        }
+      ]
+    },
+    {
+      "id": "c-103",
+      "group": "g-brand",
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": 180,
+      "title": "A thank-you from a long-time customer",
+      "item": {
+        "text": "Five years with Cedarline and the support team is still the best.",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "Praise from a long-time customer. A short thank-you is usual.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Thank them",
+          "text": "Thank you for five years. We will pass this on to the team."
+        }
+      ]
+    },
+    {
+      "id": "c-201",
+      "group": "g-personal",
+      "waiting_on": "p-owner",
+      "priority": "normal",
+      "due_in_minutes": 240,
+      "title": "A question about your talk next week",
+      "item": {
+        "text": "Will the slides from your talk be shared afterwards?",
+        "author": "A follower",
+        "link": null
+      },
+      "why": "A direct question on your personal account.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Yes, after the talk",
+          "text": "Yes, I will share them here the day after."
+        }
+      ]
+    },
+    {
+      "id": "c-301",
+      "group": "g-second",
+      "waiting_on": "p-owner",
+      "priority": "normal",
+      "due_in_minutes": 300,
+      "title": "A reply to yesterday's thread",
+      "item": {
+        "text": "Good thread. What would you change if you started again?",
+        "author": "A follower",
+        "link": null
+      },
+      "why": "A question on your second account. Only you see this account.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Short answer",
+          "text": "Start smaller, and ship the first version sooner."
+        }
+      ]
+    }
+  ]
+}

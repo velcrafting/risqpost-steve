@@ -1,0 +1,96 @@
+/**
+ * The desk client for the button lane (clicks and the digest), where no model
+ * runs. The conversation lane reaches the same desk through
+ * `agent/connections/desk.ts`. Both send the same actor and the same
+ * credential, so the desk can't tell the lanes apart.
+ */
+import { ACTOR_HEADER } from "./actor.ts";
+import { deskToken, deskUrl } from "./config.ts";
+import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt } from "./desk-types.ts";
+
+/** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
+export class DeskProblem extends Error {
+  constructor(
+    readonly status: number,
+    readonly problem: Problem,
+  ) {
+    super(problem.message);
+    this.name = "DeskProblem";
+  }
+}
+
+interface Call {
+  method: "GET" | "POST";
+  path: string;
+  actor?: string;
+  body?: unknown;
+  idempotencyKey?: string;
+}
+
+async function call<T>({ method, path, actor, body, idempotencyKey }: Call): Promise<T> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${deskToken()}` };
+  if (actor) headers[ACTOR_HEADER] = actor;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+
+  const response = await fetch(new URL(path, deskUrl()), {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const problem =
+      payload && typeof payload === "object" && "code" in payload && "message" in payload
+        ? (payload as Problem)
+        : ({ code: "invalid_request", message: "The desk did not answer as expected." } as Problem);
+    throw new DeskProblem(response.status, problem);
+  }
+  return payload as T;
+}
+
+const card = (cardId: string) => `/v1/cards/${encodeURIComponent(cardId)}`;
+
+export const desk = {
+  /** Service-level: who has cards waiting. No actor. */
+  listDigests: () => call<{ digests: Digest[] }>({ method: "GET", path: "/v1/digests" }),
+
+  listWaiting: (actor: string) =>
+    call<{ cards: CardSummary[] }>({ method: "GET", path: "/v1/waiting", actor }),
+
+  getCard: (actor: string, cardId: string) => call<Card>({ method: "GET", path: card(cardId), actor }),
+
+  checkEdit: (actor: string, cardId: string, text: string) =>
+    call<CheckResult>({ method: "POST", path: `${card(cardId)}/checks`, actor, body: { text } }),
+
+  decideCard: (
+    actor: string,
+    cardId: string,
+    decision: { version: string } & ({ choice_id: string } | { text: string }),
+    idempotencyKey: string,
+  ) =>
+    call<Receipt>({
+      method: "POST",
+      path: `${card(cardId)}/decisions`,
+      actor,
+      body: decision,
+      idempotencyKey,
+    }),
+
+  actOnCard: (
+    actor: string,
+    cardId: string,
+    action: { version: string; action: "hold" | "skip" | "escalate"; reason_id?: string },
+    idempotencyKey: string,
+  ) =>
+    call<Receipt>({
+      method: "POST",
+      path: `${card(cardId)}/actions`,
+      actor,
+      body: action,
+      idempotencyKey,
+    }),
+
+  listActivity: (actor: string, cardId: string) =>
+    call<{ receipts: Receipt[] }>({ method: "GET", path: `${card(cardId)}/activity`, actor }),
+};

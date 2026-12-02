@@ -4,7 +4,7 @@ Steve is an open-source Slack agent, built on [eve](https://eve.dev). He brings 
 
 Steve is made by risqpost, a platform that helps brands decide what, if anything, to say back when people post about them. risqpost is the first thing Steve works with. It is not the only thing he can work with.
 
-**Status:** a starter agent that builds. No model, Slack app or desk is connected yet.
+**Status:** a skeleton that type-checks and builds. The design is fixed and the build is planned; the six beats are not built yet. No model, Slack app or desk is connected.
 
 ## Purpose
 
@@ -55,9 +55,20 @@ pnpm run check
 
 eve's command line sends usage telemetry by default. Set `EVE_TELEMETRY_DISABLED=1`, or run `pnpm exec eve telemetry disable` once.
 
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `docs/architecture.md` | The design: the parts, the rules, the two lanes, the stand-in's behaviour |
+| `contract/desk.openapi.json` | The desk contract: seven operations between Steve and any source of decisions |
+| `agent/` | Steve, as an eve agent |
+| `desks/` | Made-up data for each desk |
+| `docs/plan/` | The build plan, one brief per package |
+| `docs/decisions.md` | Dated decisions |
+
 ## Next action
 
-Connect a model and a Slack app, so that Steve answers a direct message. Then write the desk contract and the stand-in for the risqpost desk.
+Run the build plan in `docs/plan/README.md`, starting with wave 1 (P01, P02, P03).
 
 ## Publication
 

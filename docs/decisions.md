@@ -15,3 +15,15 @@ Made by the project owner unless marked as proposed.
 7. **eve is pinned at 1.6.1,** with `ai` 7.0.187 and `zod` 4.6.7, on Node 24 or newer. `eve info` reports no errors and `eve build` succeeds on the starter agent. No model or Slack app is connected yet.
 8. **Licence:** Apache-2.0, the same as eve. `LICENSE` holds the standard text.
 9. **eve command-line telemetry is off for project commands.** Run them with `EVE_TELEMETRY_DISABLED=1`, or run `eve telemetry disable` once on the machine.
+
+## 2026-12-02, architecture (by the lead; see `docs/architecture.md`)
+
+10. **Two lanes.** Clicks go straight to the desk with no model call. Words go through a model, and anything the model proposes to write waits for the person's approval. Neither lane writes without a person's click.
+11. **Steve keeps no state.** The desk holds every card, rule and record. A button's value carries the card id and version.
+12. **The desk maps identity both ways.** Steve sends the Slack actor; the desk says who that is and who has something waiting. Steve keeps no list of people.
+13. **An edit runs in the conversation lane,** because eve 1.6.1 passes a modal's submission only to its own question and approval controls (`SlackAnswerSubmission` in the Slack channel's types). eve's question control supplies the modal.
+14. **eve's built-in tools are off** (`defaultTools: false`). Steve reads text written by strangers and holds only the desk.
+15. **Slack scopes:** `app_mentions:read`, `chat:write`, `im:history`, `im:write`. eve's default list for a self-managed app is wider; the build must show Steve runs on this one.
+16. **One desk per deployment** for the first version. A second desk is a second fixture, served by the same stand-in.
+17. **The stand-in is contract-first.** The desk contract is neutral: nothing in it is about posts or brands. An adapter to a real engine is separate work.
+18. **Roles:** the lead wrote the design and the plan; Claude Opus stewards the build; Codex on GPT Sol (high, Fast) builds each package.

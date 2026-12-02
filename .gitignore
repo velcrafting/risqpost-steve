@@ -11,3 +11,5 @@ work/
 .vercel/
 .output/
 dist/
+standin/actors.local.json
+.env.local

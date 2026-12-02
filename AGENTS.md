@@ -16,3 +16,11 @@ Run applicable checks and report changed files, results and skipped checks.
 - The core knows nothing about a desk's subject. A rule that belongs to a source system (roles, checks, routing) stays in that system.
 - Steve never holds a person's token and never acts without a person's approval.
 - Ask only for the Slack scopes the README's rules allow. Record any new scope in `docs/decisions.md` first.
+
+## Where to start
+
+- The design is fixed in `docs/architecture.md`. Read it before any change. Implement inside it; do not redesign it.
+- The work is planned in `docs/plan/README.md`, one brief per package. A builder reads the plan's README and its own brief.
+- The steward (Claude Opus) runs the plan from `docs/plan/steward.md`.
+- The check is `pnpm run check`. It must pass before any hand-off.
+- Run eve commands with `EVE_TELEMETRY_DISABLED=1`.
