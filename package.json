@@ -17,11 +17,15 @@
     "dev": "eve dev",
     "info": "eve info",
     "build": "eve build",
+    "generate": "node scripts/generate-types.mjs",
     "typecheck": "tsc",
-    "check": "python3 scripts/validate_project.py . && tsc && EVE_TELEMETRY_DISABLED=1 eve info && EVE_TELEMETRY_DISABLED=1 eve build"
+    "test": "node --test \"tests/**/*.test.{js,mjs,cjs,ts,mts,cts}\"",
+    "check": "python3 scripts/validate_project.py . && pnpm run generate --check && pnpm run typecheck && pnpm test && EVE_TELEMETRY_DISABLED=1 eve info && EVE_TELEMETRY_DISABLED=1 eve build",
+    "standin": "node standin/server.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
-    "typescript": "7.0.2"
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
   }
 }

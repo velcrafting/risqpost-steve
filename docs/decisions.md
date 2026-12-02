@@ -27,3 +27,8 @@ Made by the project owner unless marked as proposed.
 16. **One desk per deployment** for the first version. A second desk is a second fixture, served by the same stand-in.
 17. **The stand-in is contract-first.** The desk contract is neutral: nothing in it is about posts or brands. An adapter to a real engine is separate work.
 18. **Roles:** the lead wrote the design and the plan; Claude Opus stewards the build; Codex on GPT Sol (high, Fast) builds each package.
+
+## 2026-12-02, P01 contract tooling
+
+- **Compiler for generation and type-checking.** Keep TypeScript 7 and implement generation and OpenAPI validation locally, or pin TypeScript 5.9.3 and use the permitted `openapi-typescript` 7.13.0. Chose the latter. The generator validates OpenAPI 3.1 and needs the TypeScript 5 compiler API, which TypeScript 7 does not supply. This is a reversible development dependency change.
+- **Problem check entries.** Preserve the old handwritten `CheckResult["checks"]` shape, or generate the open object shape declared by `Problem.checks.items`. Chose the contract shape. A desk can report the more specific check fields, but consumers of `Problem.checks` must narrow them before use. The steward can take a schema-tightening proposal to the lead if the narrower shape is required.
