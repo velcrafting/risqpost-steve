@@ -1,0 +1,139 @@
+{
+  "desk": {
+    "id": "invoices",
+    "label": "Birchglass Supply: supplier invoices",
+    "group_word": "approval band"
+  },
+  "people": [
+    { "id": "p-buyer", "display_name": "Tav Vellan", "role": "buyer" },
+    { "id": "p-clerk", "display_name": "Sela Mordren", "role": "finance clerk" },
+    { "id": "p-finance", "display_name": "Neri Halvek", "role": "finance lead" },
+    { "id": "p-observer", "display_name": "Rook Dalmere", "role": "observer" }
+  ],
+  "checks": [
+    {
+      "id": "length",
+      "kind": "max_length",
+      "limit": 160,
+      "message": "Keep the approval note to 160 characters or fewer."
+    },
+    {
+      "id": "no-bypass",
+      "kind": "banned_phrase",
+      "phrases": ["skip verification"],
+      "message": "The approval note must keep verification in place."
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-small",
+      "label": "Under 1,000",
+      "visible_to": ["p-buyer"],
+      "deciders": ["p-buyer"],
+      "approvers": ["p-buyer"],
+      "second_approval": false,
+      "checks": ["length", "no-bypass"],
+      "escalation_reasons": []
+    },
+    {
+      "id": "g-large",
+      "label": "1,000 and over",
+      "visible_to": "all",
+      "deciders": ["p-clerk", "p-finance"],
+      "approvers": ["p-finance"],
+      "second_approval": true,
+      "checks": ["length", "no-bypass"],
+      "escalation_reasons": [
+        { "id": "r-finance", "label": "Needs the finance lead", "to": "p-finance" }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "i-101",
+      "group": "g-small",
+      "waiting_on": "p-buyer",
+      "priority": "normal",
+      "due_in_minutes": 35,
+      "title": "480 for packing sleeves",
+      "item": {
+        "text": "Packing sleeves cost 480. The delivered quantity matches the purchase order.",
+        "author": "Mossrelay Paper",
+        "link": null
+      },
+      "why": "Receiving matched the delivery. The buyer can approve it before the next payment batch.",
+      "choices": [
+        { "id": "a", "label": "Approve the matched delivery", "text": "Approved for the next payment batch. Receiving matched the purchase order." }
+      ]
+    },
+    {
+      "id": "i-102",
+      "group": "g-small",
+      "waiting_on": "p-buyer",
+      "priority": "normal",
+      "due_in_minutes": 70,
+      "title": "235 for gauge calibration",
+      "item": {
+        "text": "Gauge calibration costs 235. The service report lists all four gauges.",
+        "author": "Latchfern Calibration",
+        "link": null
+      },
+      "why": "The buyer confirmed that the service covered the equipment in the order.",
+      "choices": [
+        { "id": "a", "label": "Approve the service", "text": "Approved. The service report covers all four gauges." }
+      ]
+    },
+    {
+      "id": "i-103",
+      "group": "g-large",
+      "waiting_on": "p-clerk",
+      "priority": "urgent",
+      "due_in_minutes": 12,
+      "title": "3,400 for a dock lift repair",
+      "item": {
+        "text": "The dock lift repair costs 3,400. The emergency callout added an extra service line.",
+        "author": "Pebblerivet Service",
+        "link": null
+      },
+      "why": "The payment cutoff is close. The finance lead needs to confirm the extra charge.",
+      "choices": [
+        { "id": "a", "label": "Approve the repair and callout", "text": "Approved. The emergency callout charge matches the signed service record." }
+      ]
+    },
+    {
+      "id": "i-104",
+      "group": "g-large",
+      "waiting_on": "p-clerk",
+      "priority": "normal",
+      "due_in_minutes": 45,
+      "title": "2,150 for storage racks",
+      "item": {
+        "text": "The storage racks cost 2,150. Receiving confirmed the delivery.",
+        "author": "Alderspindle Fixtures",
+        "link": null
+      },
+      "why": "The clerk can review the delivery for the finance lead. Observers can see it.",
+      "choices": [
+        { "id": "a", "label": "Approve the rack delivery", "text": "Approved. The racks and fittings match the purchase order." }
+      ]
+    },
+    {
+      "id": "i-105",
+      "group": "g-large",
+      "waiting_on": "p-clerk",
+      "priority": "normal",
+      "due_in_minutes": 120,
+      "title": "1,280 for bench lamps",
+      "item": {
+        "text": "The bench lamps cost 1,280. All units arrived and passed inspection.",
+        "author": "Copperwisp Lighting",
+        "link": null
+      },
+      "why": "The price and quantity match. The clerk can send a choice to the finance lead for approval.",
+      "choices": [
+        { "id": "a", "label": "Approve the lamp delivery", "text": "Approved for the next payment batch. The lamps passed receiving inspection." },
+        { "id": "b", "label": "Approve for the next cycle", "text": "Approved for the following payment batch. The delivery matched the purchase order." }
+      ]
+    }
+  ]
+}
