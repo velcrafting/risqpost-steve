@@ -1,6 +1,6 @@
 /**
  * Beat 1: the batched digest. One message per person, not one per card.
- * No model runs here. Package P05 implements `sendDigests`.
+ * No model runs here.
  *
  * The cron is a default. The desk owns quiet hours and cadence when it has them.
  */
