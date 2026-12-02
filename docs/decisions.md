@@ -27,3 +27,8 @@ Made by the project owner unless marked as proposed.
 16. **One desk per deployment** for the first version. A second desk is a second fixture, served by the same stand-in.
 17. **The stand-in is contract-first.** The desk contract is neutral: nothing in it is about posts or brands. An adapter to a real engine is separate work.
 18. **Roles:** the lead wrote the design and the plan; Claude Opus stewards the build; Codex on GPT Sol (high, Fast) builds each package.
+
+## 2026-12-02, P03 drawing
+
+19. **Escalation select values.** An option could carry just the reason ID or the card and reason together. eve 1.6.1 delivers the selected value with no separate card reference. Each option carries JSON with `cardId`, `version` and `reasonId` so a click can be handled without stored state. The button lane reads it from `selectedOptionValue`. **Hard to reverse after posting.** Keep decoding existing values if the format changes.
+20. **Desk text in Slack.** eve 1.6.1 renders even unstyled `CardText` as `mrkdwn`. Escaping Slack's control characters protects mentions, and plain text also preserves formatting characters in the desk's wording. The posting lanes use `toSlackMessage` for plain section text and a fallback with `mrkdwn: false`.
