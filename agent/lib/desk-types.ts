@@ -1,72 +1,97 @@
-/**
- * Types for the desk contract (`contract/desk.openapi.json`).
- * The contract is the source of truth. Package P01 replaces this file with
- * types generated from it; until then, keep the two in step by hand.
- */
+// Generated from contract/desk.openapi.json by pnpm run generate.
 
-export type Priority = "urgent" | "normal";
-export type CardState = "waiting" | "awaiting_approval" | "held" | "done";
-export type AllowedAction = "decide" | "edit" | "hold" | "skip" | "escalate";
+export type Digest = {
+  "actor": string;
+  "waiting": number;
+  "urgent": number;
+  "oldest_due_at"?: string | null;
+};
 
-export interface Person {
-  id: string;
-  display_name: string;
-}
+export type Person = {
+  "id": string;
+  "display_name": string;
+};
 
-export interface Digest {
-  actor: string;
-  waiting: number;
-  urgent: number;
-  oldest_due_at?: string | null;
-}
+export type CardSummary = {
+  "id": string;
+  "title": string;
+  "group": string;
+  "priority": "urgent" | "normal";
+  "due_at"?: string | null;
+  "version": string;
+};
 
-export interface CardSummary {
-  id: string;
-  title: string;
-  group: string;
-  priority: Priority;
-  due_at?: string | null;
-  version: string;
-}
+export type Card = {
+  "id": string;
+  "title": string;
+  "group": string;
+  "priority": "urgent" | "normal";
+  "due_at"?: string | null;
+  "version": string;
+  "state": "waiting" | "awaiting_approval" | "held" | "done";
+  "item": {
+    "text": string;
+    "author"?: string | null;
+    "at"?: string | null;
+    "link"?: string | null;
+  };
+  "why": string;
+  "choices": Array<{
+    "id": string;
+    "label"?: string | null;
+    "text": string;
+  }>;
+  "allowed": Array<"decide" | "edit" | "hold" | "skip" | "escalate">;
+  "escalation_reasons": Array<{
+    "id": string;
+    "label": string;
+  }>;
+  "history_note"?: string | null;
+};
 
-export interface Card extends CardSummary {
-  state: CardState;
-  item: { text: string; author?: string | null; at?: string | null; link?: string | null };
-  why: string;
-  choices: { id: string; label?: string | null; text: string }[];
-  allowed: AllowedAction[];
-  escalation_reasons: { id: string; label: string }[];
-  history_note?: string | null;
-}
+export type CheckResult = {
+  "ok": boolean;
+  "checks": Array<{
+    "id": string;
+    "passed": boolean;
+    "message": string;
+  }>;
+};
 
-export interface CheckResult {
-  ok: boolean;
-  checks: { id: string; passed: boolean; message: string }[];
-}
+export type DecisionRequest = {
+  "version": string;
+  "choice_id": string;
+  "text"?: never;
+} | {
+  "version": string;
+  "choice_id"?: never;
+  "text": string;
+};
 
-export interface Receipt {
-  id: string;
-  card_id: string;
-  action: "decide" | "hold" | "skip" | "escalate";
-  outcome: "done" | "awaiting_approval" | "held" | "skipped" | "escalated";
-  actor: Person;
-  at: string;
-  summary: string;
-  next?: Person | null;
-}
+export type ActionRequest = {
+  "version": string;
+  "action": "hold" | "skip" | "escalate";
+  "reason_id"?: string;
+};
 
-export type ProblemCode =
-  | "unauthorized"
-  | "unknown_actor"
-  | "refused"
-  | "not_found"
-  | "stale"
-  | "checks_failed"
-  | "invalid_reason"
-  | "invalid_request";
+export type Receipt = {
+  "id": string;
+  "card_id": string;
+  "action": "decide" | "hold" | "skip" | "escalate";
+  "outcome": "done" | "awaiting_approval" | "held" | "skipped" | "escalated";
+  "actor": Person;
+  "at": string;
+  "summary": string;
+  "next"?: Person | null;
+};
 
-export interface Problem {
-  code: ProblemCode;
-  message: string;
-  checks?: CheckResult["checks"];
-}
+export type Problem = {
+  "code": "unauthorized" | "unknown_actor" | "refused" | "not_found" | "stale" | "checks_failed" | "invalid_reason" | "invalid_request";
+  "message": string;
+  "checks"?: Array<Record<string, unknown>>;
+};
+
+export type ProblemCode = Problem["code"];
+export type Priority = CardSummary["priority"];
+export type CardState = Card["state"];
+export type AllowedAction = Card["allowed"][number];
