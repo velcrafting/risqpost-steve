@@ -27,3 +27,10 @@ Made by the project owner unless marked as proposed.
 16. **One desk per deployment** for the first version. A second desk is a second fixture, served by the same stand-in.
 17. **The stand-in is contract-first.** The desk contract is neutral: nothing in it is about posts or brands. An adapter to a real engine is separate work.
 18. **Roles:** the lead wrote the design and the plan; Claude Opus stewards the build; Codex on GPT Sol (high, Fast) builds each package.
+
+## 2026-12-02, P02 stand-in desk
+
+19. **Second approval shows the proposed wording.** The contract has no field for a pending selection. The stand-in could show all original choices or put the submitted choice in the existing `choices` field. It shows the submitted choice, including checked edits, so the next person can approve the wording that was sent. The card still reports the actions the rules allow.
+20. **Malformed check requests use `422 invalid_request`.** The fixed contract defines a `Problem` with that code, but `checkEdit` does not list a response for malformed input. The options were to use the existing validation code or treat malformed input as a valid check result. The stand-in uses the validation code and leaves the fixed contract for the lead to reconcile.
+21. **Legal routing stays explicit.** The urgent fixture card's explanation describes Legal review, but the fixture has no card-level routing requirement. The stand-in could infer a requirement from the display text or apply the explicit escalation rule. It uses the escalation action and applies the group's second approval rule when a Legal recipient is outside the approver list.
+22. **Actor map changes preserve the running desk.** The live role switch can reload the map per request or restart the desk. The stand-in reloads the local map per request so the new actor mapping can see prior decisions. Each mapped person gets at most one digest, using their first mapped actor. A receipt replay requires the original actor, mapped person, card, operation, and body.
