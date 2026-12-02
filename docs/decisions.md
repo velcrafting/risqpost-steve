@@ -45,3 +45,15 @@ Made by the project owner unless marked as proposed.
 
 23. **Escalation select values.** An option could carry just the reason ID or the card and reason together. eve 1.6.1 delivers the selected value with no separate card reference. Each option carries JSON with `cardId`, `version` and `reasonId` so a click can be handled without stored state. The button lane reads it from `selectedOptionValue`. **Hard to reverse after posting.** Keep decoding existing values if the format changes.
 24. **Desk text in Slack.** eve 1.6.1 renders even unstyled `CardText` as `mrkdwn`. Escaping Slack's control characters protects mentions, and plain text also preserves formatting characters in the desk's wording. The posting lanes use `toSlackMessage` for plain section text and a fallback with `mrkdwn: false`.
+
+## 2026-12-02, steward rulings on wave 1
+
+25. **P01: no TypeScript change.** The builder first moved `typescript` from 7.0.2 to 5.9.3 to use `openapi-typescript`. The brief allowed only the new dev dependency, so the steward sent it back. The merged generator has no dependency, TypeScript stays at 7.0.2 and the lockfile is unchanged.
+26. **P01: `Problem.checks` follows the contract.** Accepted. Generated as `Array<Record<string, unknown>>`, because the contract declares bare objects there.
+27. **P02: decisions 19 to 22 accepted.** 19 and 21 follow the rules table. 20 uses an existing code. 22 stays inside `standin/`.
+28. **P03: decisions 23 and 24 accepted.** The escalation option value is a superset of `CardRef`, so `decodeCardRef` still reads it. P04 reads `reasonId` from it. **Not verified:** how Slack shows escaped `&`, `<` and `>` in `plain_text` sections. Check this in the live run (`toSlackMessage`).
+
+### For the lead (proposed, not changed)
+
+- **`Problem.checks.items`** is a bare object, but `CheckResult.checks.items` is exact (`id`, `passed`, `message`). Proposal: make `Problem.checks` reference the same item schema.
+- **`checkEdit` lists no `422` response** for a malformed body. The stand-in returns `422 invalid_request` (decision 20). Proposal: add that response to the contract.
