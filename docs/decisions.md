@@ -61,3 +61,7 @@ Made by the project owner unless marked as proposed.
 ## 2026-12-02, model (owner)
 
 29. **The model, for now, is the owner's ChatGPT subscription.** `agent/agent.ts` uses `chatgpt()` from `eve/models/openai`, which defaults to `gpt-6-luna-fast` (`node_modules/eve/docs/reference/typescript-api.md`, "ChatGPT subscription models"). `reasoning: "high"` and `defaultTools: false` are unchanged. This is temporary and works only in local `eve dev`: `eve deploy` refuses a `chatgpt()` model. The owner signs in through `/login` in `eve dev`. Before any deployment, swap to `anthropic("claude-sonnet-5-5")` from `eve/models/anthropic`, with `ANTHROPIC_API_KEY` set in the server environment. A Claude subscription login is not offered by eve 1.6.1.
+
+## 2026-12-02, P05-digest
+
+- **The one-shot entry point needs a strip-compatible desk client.** Node 26 rejects the parameter properties in `DeskProblem` in the fixed `agent/lib/desk-client.ts` with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. That client could be transpiled before running the script, or the steward could declare and assign its two fields explicitly. The latter keeps the repository's direct Node entry points working without a build step. P05 keeps the fixed file intact, loads the default client only when needed, and tests the sender with the in-process stand-in. The source entry point is blocked on Node 26 until the steward applies the field change.
