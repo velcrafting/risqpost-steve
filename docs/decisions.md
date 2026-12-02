@@ -57,3 +57,7 @@ Made by the project owner unless marked as proposed.
 
 - **`Problem.checks.items`** is a bare object, but `CheckResult.checks.items` is exact (`id`, `passed`, `message`). Proposal: make `Problem.checks` reference the same item schema.
 - **`checkEdit` lists no `422` response** for a malformed body. The stand-in returns `422 invalid_request` (decision 20). Proposal: add that response to the contract.
+
+## 2026-12-02, model (owner)
+
+29. **The model, for now, is the owner's ChatGPT subscription.** `agent/agent.ts` uses `chatgpt()` from `eve/models/openai`, which defaults to `gpt-6-luna-fast` (`node_modules/eve/docs/reference/typescript-api.md`, "ChatGPT subscription models"). `reasoning: "high"` and `defaultTools: false` are unchanged. This is temporary and works only in local `eve dev`: `eve deploy` refuses a `chatgpt()` model. The owner signs in through `/login` in `eve dev`. Before any deployment, swap to `anthropic("claude-sonnet-5-5")` from `eve/models/anthropic`, with `ANTHROPIC_API_KEY` set in the server environment. A Claude subscription login is not offered by eve 1.6.1.
