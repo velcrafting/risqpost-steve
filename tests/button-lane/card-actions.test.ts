@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { slackChannel } from "eve/channels/slack";
+import { CARD_ACTIONS, handleCardAction } from "../../agent/lib/card-actions.ts";
+import type { Receipt } from "../../agent/lib/desk-types.ts";
+import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
+import type { Fixture } from "../../standin/desk.ts";
+import { createStandin } from "../../standin/server.ts";
+import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
+import { signSlackAction } from "../support/sign-slack.ts";
+
+const now = Date.parse("2026-12-02T14:02:00Z");
+const deskOrigin = "http://desk.invalid";
+const fakeCredential = "desk-test-credential";
+const fakeSigningSecret = "slack-test-signature";
+const reviewer = "slack:TTEST:UREVIEW";
+const legal = "slack:TTEST:ULEGAL";
+const messageTs = "1796220120.000002";
+const threadTs = "1796220120.000001";
+
+function setup(t: TestContext) {
+  const standin = createStandin({
+    fixture: fixture as Fixture,
+    actors: { [reviewer]: "p-reviewer", [legal]: "p-legal" },
+    token: fakeCredential,
+    now: () => now,
+  });
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = { DESK_URL: deskOrigin, DESK_TOKEN: fakeCredential };
+
+  const requests: Request[] = [];
+  let closed = false;
+  let dropWriteReply = false;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    assert.equal(new URL(request.url).origin, deskOrigin);
+    requests.push(request.clone());
+    if (closed) throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    const response = await standin.handle(request);
+    if (dropWriteReply && request.method === "POST") throw new TypeError("fetch failed");
+    return response;
+  });
+
+  return {
+    requests,
+    async close() {
+      await standin.close();
+      closed = true;
+    },
+    dropWriteReply() { dropWriteReply = true; },
+    async activity(cardId: string, actor = reviewer): Promise<Receipt[]> {
+      const response = await standin.handle(new Request(`${deskOrigin}/v1/cards/${cardId}/activity`, {
+        headers: { Authorization: `Bearer ${fakeCredential}`, "X-Desk-Actor": actor },
+      }));
+      assert.equal(response.status, 200);
+      return (await response.json()).receipts;
+    },
+  };
+}
+
+function startChannel(reply?: Parameters<typeof createFakeSlack>[0]) {
+  const fake = createFakeSlack(reply);
+  const channel = slackChannel({
+    credentials: { botToken: "slack-test-credential", signingSecret: fakeSigningSecret },
+    api: { apiBaseUrl: "https://slack.invalid/api/", fetch: fake.fetch },
+    async onInteraction(action, ctx) {
+      await handleCardAction(action, ctx);
+    },
+  });
+  const route = channel.routes.find(route => route.transport !== "websocket" && route.method === "POST");
+  assert.ok(route && route.transport !== "websocket");
+  let sessionOperations = 0;
+  const noSession = (): never => {
+    sessionOperations += 1;
+    return assert.fail("The button lane must never use a model session");
+  };
+  const source = {
+    create: noSession, send: noSession, respond: noSession, cancel: noSession,
+    compact: noSession, clear: noSession, end: noSession,
+  };
+
+  return {
+    calls: fake.calls,
+    async click(options: Parameters<typeof signSlackAction>[1], signingSecret = fakeSigningSecret) {
+      const pending: Promise<unknown>[] = [];
+      const result = await route.handler(signSlackAction(signingSecret, { messageTs, ...options }), {
+        from: () => source, resolveSession: noSession, attachSession: noSession, to: noSession,
+        params: {}, experimental: { subscriptions: { emit: noSession } },
+        waitUntil: task => pending.push(task), requestIp: null,
+        describe: noSession, listSkillFiles: noSession, readSkill: noSession, invokeTool: noSession,
+      });
+      await Promise.all(pending);
+      assert.equal(sessionOperations, 0);
+      return result.status;
+    },
+  };
+}
+
+function controls({ blocks }: SlackMessageCall, actionId: string) {
+  assert.ok(blocks);
+  return blocks.flatMap(block => block.elements ?? []).filter(control => control.action_id === actionId);
+}
+
+function sectionLines({ blocks }: SlackMessageCall) {
+  assert.ok(blocks);
+  return blocks.filter(block => block.type === "section").map(block => {
+    assert.equal(block.text?.type, "plain_text");
+    return block.text?.text;
+  });
+}
+
+function open(cardId: string, userId?: string) {
+  return { actionId: CARD_ACTIONS.open, value: JSON.stringify({ cardId, version: "1" }), userId };
+}
+
+function approve(cardId: string, userId?: string) {
+  return { actionId: CARD_ACTIONS.decide, value: JSON.stringify({ cardId, version: "1", choiceId: "a" }), userId };
+}
+
+function checkReceiptLine(body: SlackMessageCall, summary: string, parentTs = messageTs) {
+  assert.equal(body.thread_ts, parentTs);
+  assert.equal(body.text, summary);
+  assert.deepEqual(sectionLines(body), [summary]);
+}
+
+test("the reviewer opens and approves a drawn choice, which redraws the card and records one receipt", async t => {
+  const { requests, activity } = setup(t);
+  const { click, calls } = startChannel();
+  assert.equal(await click(open("c-103")), 200);
+  assert.equal(calls[0].body.channel, "DTEST");
+  assert.equal(calls[0].body.thread_ts, undefined);
+  assert.equal(calls[0].body.mrkdwn, "false");
+  assert.ok(sectionLines(calls[0].body).includes("Five years with Cedarline and the support team is still the best.\nA customer"));
+  assert.ok(sectionLines(calls[0].body).includes("Praise from a long-time customer. A short thank-you is usual."));
+  assert.ok(sectionLines(calls[0].body).includes("Thank you for five years. We will pass this on to the team."));
+  const choices = controls(calls[0].body, CARD_ACTIONS.decide);
+  assert.equal(choices.length, 1);
+  assert.equal(await click({ actionId: choices[0].action_id, value: choices[0].value, threadTs }), 200);
+
+  const receipts = await activity("c-103");
+  assert.equal(receipts.length, 1);
+  assert.equal(receipts[0].actor.id, "p-reviewer");
+  assert.equal(receipts[0].outcome, "awaiting_approval");
+  assert.equal(requests[1].headers.get("Idempotency-Key"), "steve.card.decide:c-103:1:UREVIEW");
+  assert.deepEqual(await requests[1].json(), { choice_id: "a", version: "1" });
+  assert.deepEqual(calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
+  assert.equal(calls[1].body.ts, messageTs);
+  assert.equal(controls(calls[1].body, CARD_ACTIONS.decide).length, 0);
+  assert.ok(sectionLines(calls[1].body).includes("Waiting on someone else."));
+  assert.equal(receipts[0].summary, "Mara Quill sent the decision for approval · 14:02");
+  checkReceiptLine(calls[2].body, receipts[0].summary, threadTs);
+});
+
+test("an escalation is available to Legal after a fresh channel starts against the same desk", async t => {
+  const { activity } = setup(t);
+  const reviewerChannel = startChannel();
+  await reviewerChannel.click(open("c-102"));
+  const escalation = controls(reviewerChannel.calls[0].body, CARD_ACTIONS.escalate)[0];
+  const selected = escalation.options?.find(option => JSON.parse(option.value).reasonId === "r-legal");
+  assert.ok(selected);
+  await reviewerChannel.click({
+    actionId: escalation.action_id,
+    value: "unused button value",
+    selectedOptionValue: selected.value,
+  });
+  assert.deepEqual(reviewerChannel.calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
+
+  const legalChannel = startChannel();
+  await legalChannel.click({ ...open("c-102", "ULEGAL"), channelId: "DLEGAL" });
+  assert.ok(sectionLines(legalChannel.calls[0].body).includes("Mara Quill escalated the card (Needs a legal view)."));
+  const [choice] = controls(legalChannel.calls[0].body, CARD_ACTIONS.decide);
+  assert.deepEqual(JSON.parse(choice.value!), { cardId: "c-102", version: "2", choiceId: "a" });
+  await legalChannel.click({ actionId: choice.action_id, value: choice.value, userId: "ULEGAL", channelId: "DLEGAL" });
+  assert.deepEqual(legalChannel.calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
+  assert.ok(legalChannel.calls.every(call => call.body.channel === "DLEGAL"));
+
+  const receipts = await activity("c-102", legal);
+  assert.deepEqual(receipts.map(({ actor, outcome, summary }) => [actor.id, outcome, summary]), [
+    ["p-reviewer", "escalated", "Mara Quill escalated the card (Needs a legal view) · 14:02"],
+    ["p-legal", "awaiting_approval", "Priya Nair sent the decision for approval · 14:02"],
+  ]);
+  checkReceiptLine(reviewerChannel.calls[2].body, receipts[0].summary);
+  checkReceiptLine(legalChannel.calls[2].body, receipts[1].summary);
+});
+
+test("role and unknown actor refusals are private and leave the card unchanged", async t => {
+  const { activity } = setup(t);
+  const { click, calls } = startChannel();
+  await click(approve("c-101", "ULEGAL"));
+  await click(approve("c-101", "UUNKNOWN"));
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.user, body.text]), [
+    ["chat.postEphemeral", "ULEGAL", "This card waits on the assigned reviewer, who can take that action."],
+    ["chat.postEphemeral", "UUNKNOWN", "The desk does not know who you are. Ask the desk administrator to map your identity."],
+  ]);
+  assert.deepEqual(await activity("c-101"), []);
+});
+
+test("an invisible card removes the clicked message's controls without showing any card data", async t => {
+  setup(t);
+  const { click, calls } = startChannel();
+  await click(open("c-201"));
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.ts, body.user, sectionLines(body)]), [
+    ["chat.update", messageTs, undefined, ["This card is no longer available to you."]],
+    ["chat.postEphemeral", undefined, "UREVIEW", ["This card is no longer available to you."]],
+  ]);
+  assert.ok(calls.every(({ body }) => body.blocks?.length === 1 && !body.blocks[0].elements));
+});
+
+test("an invalid signature is rejected before touching the desk or Slack", async t => {
+  const { requests } = setup(t);
+  const { click, calls } = startChannel();
+  assert.equal(await click(approve("c-103"), "wrong-test-signature"), 401);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(calls, []);
+});
+
+test("two people clicking on the same version record only the first and redraw for the stale clicker", async t => {
+  const { requests, activity } = setup(t);
+  const { click, calls } = startChannel();
+  await click(approve("c-103"));
+  await click(approve("c-103", "ULEGAL"));
+  assert.deepEqual((await activity("c-103")).map(receipt => receipt.actor.id), ["p-reviewer"]);
+  assert.deepEqual(requests.filter(request => request.method === "POST").map(request => [
+    request.headers.get("X-Desk-Actor"), request.headers.get("Idempotency-Key"),
+  ]), [
+    [reviewer, "steve.card.decide:c-103:1:UREVIEW"],
+    [legal, "steve.card.decide:c-103:1:ULEGAL"],
+  ]);
+  assert.deepEqual(calls.slice(2).map(call => call.method), ["chat.update", "chat.postEphemeral"]);
+  assert.equal(calls[2].body.ts, messageTs);
+  assert.equal(controls(calls[2].body, CARD_ACTIONS.decide).length, 0);
+  assert.equal(calls[3].body.user, "ULEGAL");
+  assert.equal(calls[3].body.text, "This card changed. Open it again and retry.");
+});
+
+test("a double click records only one desk receipt", async t => {
+  const { activity } = setup(t);
+  const { click } = startChannel();
+  await Promise.all([click(approve("c-103")), click(approve("c-103"))]);
+  assert.equal((await activity("c-103")).length, 1);
+});
+
+for (const [kind, outcome] of [["hold", "held"], ["skip", "skipped"]] as const) {
+  test(`${kind} uses the clicked version, redraws without controls and sends the receipt`, async t => {
+    const { activity } = setup(t);
+    const { click, calls } = startChannel();
+    await click({ ...open("c-103"), actionId: CARD_ACTIONS[kind] });
+    const [receipt] = await activity("c-103");
+    assert.equal(receipt.outcome, outcome);
+    assert.deepEqual(calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
+    assert.equal(calls[0].body.ts, messageTs);
+    assert.ok(calls[0].body.blocks?.every(block => !block.elements));
+    checkReceiptLine(calls[1].body, `Mara Quill ${outcome} the card · 14:02`);
+  });
+}
+
+test("a closed desk leaves the controls and privately confirms no action was recorded", async t => {
+  const { close, activity } = setup(t);
+  await close();
+  const { click, calls } = startChannel();
+  await click(approve("c-103"));
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.user, body.text]), [
+    ["chat.postEphemeral", "UREVIEW", "Steve could not reach the desk. Nothing was recorded."],
+  ]);
+  assert.deepEqual(await activity("c-103"), []);
+});
+
+test("a lost write reply leaves the controls and reports an unconfirmed outcome privately", async t => {
+  const { activity, dropWriteReply } = setup(t);
+  dropWriteReply();
+  const { click, calls } = startChannel();
+  await click(approve("c-103"));
+  assert.equal((await activity("c-103")).length, 1);
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.user, body.text]), [
+    ["chat.postEphemeral", "UREVIEW", "Steve could not reach the desk to confirm your action. Try again."],
+  ]);
+});
+
+test("a Slack redraw rejection cannot turn a recorded action into a desk failure", async t => {
+  const { activity } = setup(t);
+  const { click, calls } = startChannel(method => ({ ok: method !== "chat.update" }));
+  await click(approve("c-103"));
+  const [receipt] = await activity("c-103");
+  assert.deepEqual(calls.map(call => call.method), ["chat.update", "chat.postMessage", "chat.postEphemeral"]);
+  checkReceiptLine(calls[1].body, receipt.summary);
+  assert.equal(calls[2].body.text, "The desk recorded your action. Steve could not finish updating Slack.");
+});
+
+test("other controls and malformed card references do nothing, and edit stays a private placeholder", async t => {
+  const { requests } = setup(t);
+  const { click, calls } = startChannel();
+  await click({ actionId: "other.control", value: "ignored" });
+  await click({ actionId: CARD_ACTIONS.open, value: "null" });
+  await click({ actionId: CARD_ACTIONS.decide, value: '{"cardId":"c-103","version":"1","choiceId":[]}' });
+  await click({ ...open("c-102"), actionId: CARD_ACTIONS.escalate, selectedOptionValue: '{"cardId":"c-102","version":"1"}' });
+  await click({ ...open("c-103"), actionId: CARD_ACTIONS.edit });
+  assert.deepEqual(requests, []);
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.user, body.text]), [
+    ["chat.postEphemeral", "UREVIEW", "Editing is not built yet."],
+  ]);
+});

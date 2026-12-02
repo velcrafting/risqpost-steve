@@ -1,13 +1,13 @@
 /**
  * The button lane. A click on one of Steve's own buttons goes straight to the
  * desk: no model runs between a person's click and the record.
- *
- * Package P04 implements this file. The contract with the rest of the agent:
- * - every button Steve posts has an `actionId` from `CARD_ACTIONS` and a
- *   `value` built by `encodeCardRef`;
- * - `handleCardAction` returns `false` for a click it does not own.
  */
-import type { SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
+import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
+import { actorFromSlack } from "./actor.ts";
+import { drawCard, drawReceipt, drawRefusal } from "./cards.ts";
+import { desk, DeskProblem } from "./desk-client.ts";
+import type { Receipt } from "./desk-types.ts";
+import { sendCard, sendPrivately, sendInThread, updateMessage } from "./slack-post.ts";
 
 export const CARD_ACTIONS = {
   /** Open one card from the digest. */
@@ -28,6 +28,8 @@ export interface CardRef {
   version: string;
   /** For `decide`: the drafted choice. */
   choiceId?: string;
+  /** For `escalate`: the selected reason. */
+  reasonId?: string;
 }
 
 export function encodeCardRef(ref: CardRef): string {
@@ -37,21 +39,117 @@ export function encodeCardRef(ref: CardRef): string {
 export function decodeCardRef(value: string | undefined): CardRef | null {
   if (!value) return null;
   try {
-    const ref = JSON.parse(value) as Partial<CardRef>;
-    return typeof ref.cardId === "string" && typeof ref.version === "string" ? (ref as CardRef) : null;
+    const ref = JSON.parse(value) as Partial<CardRef> | null;
+    if (typeof ref?.cardId !== "string" || !ref.cardId || typeof ref.version !== "string") return null;
+    if (ref.choiceId !== undefined && typeof ref.choiceId !== "string") return null;
+    if (ref.reasonId !== undefined && typeof ref.reasonId !== "string") return null;
+    return ref as CardRef;
   } catch {
     return null;
+  }
+}
+
+const unavailable = "This card is no longer available to you.";
+const cannotReach = "Steve could not reach the desk.";
+
+async function refreshCard(slack: SlackHandle, messageTs: string, actor: string, cardId: string) {
+  try {
+    const card = await desk.getCard(actor, cardId);
+    return await updateMessage(slack, messageTs, drawCard(card, new Date())) ? "updated" : "failed";
+  } catch (error) {
+    if (error instanceof DeskProblem && error.problem.code === "not_found") {
+      await updateMessage(slack, messageTs, drawRefusal(unavailable));
+      return "not_found";
+    }
+    return "failed";
   }
 }
 
 /** Returns `true` when the click was one of Steve's card buttons. */
 export async function handleCardAction(
   action: SlackInteractionAction,
-  _ctx: SlackInteractionContext,
+  { slack }: SlackInteractionContext,
 ): Promise<boolean> {
-  const owned = (Object.values(CARD_ACTIONS) as string[]).includes(action.actionId);
-  if (!owned) return false;
-  // P04: build the actor with `actorFromSlack`, call the desk through
-  // `agent/lib/desk-client.ts`, redraw the card and post the receipt.
-  throw new Error(`Not built yet: ${action.actionId}`);
+  const kinds = Object.keys(CARD_ACTIONS) as (keyof typeof CARD_ACTIONS)[];
+  const kind = kinds.find(key => CARD_ACTIONS[key] === action.actionId);
+  if (!kind) return false;
+
+  const { messageTs, user: { id: userId } } = action;
+  const ref = decodeCardRef(kind === "escalate" ? action.selectedOptionValue : action.value);
+  if (!ref || !messageTs || (kind === "decide" && ref.choiceId === undefined) ||
+      (kind === "escalate" && ref.reasonId === undefined)) {
+    console.warn("Ignored invalid card click");
+    return true;
+  }
+  const { cardId, version, choiceId, reasonId } = ref;
+  const logOutcome = (outcome: string) => console.info("Card action", { action: kind, cardId, outcome });
+  const tellClicker = (message: string) => sendPrivately(slack, userId, drawRefusal(message));
+
+  let actor: string;
+  try {
+    actor = actorFromSlack(slack.teamId, userId);
+  } catch {
+    logOutcome("invalid_identity");
+    await tellClicker("Steve could not verify your Slack identity. Nothing was recorded.");
+    return true;
+  }
+
+  if (kind === "edit") {
+    logOutcome("unavailable");
+    await tellClicker("Editing is not built yet.");
+    return true;
+  }
+
+  let receipt: Receipt;
+  try {
+    if (kind === "open") {
+      const card = await desk.getCard(actor, cardId);
+      const sent = await sendCard(slack, drawCard(card, new Date()));
+      logOutcome(sent ? "opened" : "delivery_failed");
+      if (!sent) await tellClicker("Steve could not show the card. Try again.");
+      return true;
+    }
+    const key = `${action.actionId}:${cardId}:${version}:${userId}`;
+    receipt = kind === "decide"
+      ? await desk.decideCard(actor, cardId, { version, choice_id: choiceId! }, key)
+      : await desk.actOnCard(actor, cardId, {
+        version, action: kind, ...(kind === "escalate" && { reason_id: reasonId }),
+      }, key);
+  } catch (error) {
+    const problem = error instanceof DeskProblem ? error.problem : undefined;
+    let message: string;
+    switch (problem?.code) {
+      case "refused":
+      case "unknown_actor":
+        message = problem.message;
+        break;
+      case "not_found":
+        message = unavailable;
+        await updateMessage(slack, messageTs, drawRefusal(message));
+        break;
+      case "stale":
+        message = await refreshCard(slack, messageTs, actor, cardId) === "not_found"
+          ? unavailable : problem.message;
+        break;
+      default: {
+        const connectionRefused = (error as { cause?: { code?: string } })?.cause?.code === "ECONNREFUSED";
+        const rejected = error instanceof DeskProblem && error.status < 500;
+        message = kind === "open" || connectionRefused || rejected
+          ? `${cannotReach} Nothing was recorded.`
+          : "Steve could not reach the desk to confirm your action. Try again.";
+      }
+    }
+    logOutcome(problem?.code ?? "desk_unavailable");
+    await tellClicker(message);
+    return true;
+  }
+
+  logOutcome(receipt.outcome);
+  const refresh = await refreshCard(slack, messageTs, actor, cardId);
+  // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
+  const sent = await sendInThread(slack, slack.threadTs || messageTs, drawReceipt({ ...receipt, next: null }));
+  if (refresh === "failed" || !sent) {
+    await tellClicker("The desk recorded your action. Steve could not finish updating Slack.");
+  }
+  return true;
 }
