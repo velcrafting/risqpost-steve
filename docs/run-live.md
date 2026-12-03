@@ -1,0 +1,168 @@
+# Run Steve in Slack
+
+Use a test workspace and the made-up fixtures. Start from a checkout with the
+button, digest and conversation lanes integrated. The owner creates and
+installs the Slack app, enters every secret and completes the model sign-in.
+
+## Set up
+
+1. Use Node 24 or newer and pnpm. From the repository root, run `pnpm install`
+   and `pnpm run check`.
+2. In [Slack app settings](https://api.slack.com/apps), choose **Create New
+   App** → **From a manifest**, select the test workspace and paste
+   [slack/manifest.json](../slack/manifest.json) as JSON. Install the app in that
+   workspace. Keep the four bot scopes and two events from the manifest.
+3. **Owner only — secrets.** Create the Git-ignored `.env.local` using
+   [.env.example](../.env.example) as a reference. Set `SLACK_BOT_TOKEN` to the
+   **Bot User OAuth Token** from **OAuth & Permissions** and
+   `SLACK_SIGNING_SECRET` to the **Signing Secret** from **Basic Information**.
+   Generate a separate local secret for `DESK_TOKEN`. The stand-in, Steve and
+   the digest script use that same value. Keep these values out of Slack,
+   command arguments and Git. For the first run, leave `DESK_URL`,
+   `STANDIN_PORT`, `STANDIN_FIXTURE` and `STEVE_DEMO_ACTOR` out of the file until
+   you need them. A blank assignment overrides a default.
+4. In one terminal, start the stand-in. Leave it running while you switch
+   roles and restart eve.
+
+   ```sh
+   node --env-file=.env.local standin/server.ts
+   ```
+
+   It should report `http://127.0.0.1:8787` and uses the risqpost fixture by
+   default. If you change `STANDIN_PORT`, set `DESK_URL` to the matching
+   loopback address.
+5. **Owner only — model sign-in.** In a second terminal, start eve.
+
+   ```sh
+   EVE_TELEMETRY_DISABLED=1 pnpm exec eve dev --port 2000 --no-default-extensions
+   ```
+
+   Type `/login` and choose **ChatGPT Subscription**. Finish the sign-in in
+   the browser that eve or `codex login` opens. The configured `chatgpt()`
+   uses your subscription in local `eve dev`. `eve deploy` refuses it.
+   Before any deployment, the owner must switch to
+   `anthropic("claude-sonnet-5-5")` from `eve/models/anthropic` and provide
+   `ANTHROPIC_API_KEY` in the server environment.
+   [Bundled eve terminal UI guide](../node_modules/eve/docs/guides/dev-tui.md)
+   · [Bundled eve TypeScript API](../node_modules/eve/docs/reference/typescript-api.md#chatgpt-subscription-models)
+6. **Owner only — public endpoint.** Use an HTTPS tunnel that forwards only
+   `POST /eve/v1/slack` to `http://127.0.0.1:2000`, preserving the path, body
+   and Slack signature headers. Keep the other eve routes and the stand-in
+   on loopback. For example, with Caddy and a tunnel client installed, save
+   this Caddyfile outside the repo and run
+   `caddy run --config /path/to/Caddyfile --adapter caddyfile`. Point the
+   tunnel at `http://127.0.0.1:2001` (for example,
+   `cloudflared tunnel --url http://127.0.0.1:2001`).
+
+   ```caddyfile
+   http://:2001 {
+       bind 127.0.0.1
+       @slack {
+           method POST
+           path /eve/v1/slack
+       }
+       handle @slack {
+           reverse_proxy 127.0.0.1:2000
+       }
+       handle {
+           respond 404
+       }
+   }
+   ```
+
+   In Slack app settings, use `https://<tunnel-host>/eve/v1/slack` as the
+   **Request URL** under both **Event Subscriptions** and **Interactivity &
+   Shortcuts**. Wait for Slack to verify the event URL and save both settings.
+   Open **Steve** → **Messages** in Slack for the walkthrough.
+   [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
+   · [Bundled eve CLI reference](../node_modules/eve/docs/reference/cli/index.md#eve-dev)
+7. **Owner only — local identity.** Get your Slack member ID from your profile
+   menu and your workspace ID from the workspace URL in Slack web. Set
+   `STEVE_DEMO_ACTOR` in `.env.local` to
+   `slack:<workspace ID>:<member ID>`. The role switch changes only your entry
+   in the Git-ignored `standin/actors.local.json`. If more entries exist, they
+   can also receive digests. Use a demo map with only the intended recipients.
+
+Use a third terminal for the walkthrough. Run the first command whenever a
+step names a role, substituting that role's person ID. Run the second command
+whenever a step says to send a fresh digest. A role switch takes effect on the
+next desk request. A fresh digest gives you buttons for the current assignee
+and card version.
+
+```sh
+node --env-file=.env.local standin/as.mjs p-reviewer
+node --env-file=.env.local scripts/digest-now.mjs
+```
+
+## risqpost desk
+
+1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with
+   three waiting, one urgent, and a deadline near 15 minutes if you just
+   started the stand-in.
+2. **Approve a draft.** Open the customer thank-you (`c-103`) from the digest,
+   read the item, reason and draft, then click **Approve choice 1**. The card
+   goes to the approver. Switch to `p-approver`, send a fresh digest, open the
+   card and approve the proposed choice.
+3. **Edit with a check.** Switch to `p-reviewer`. Open the shipping complaint
+   (`c-101`) and click **Edit**. Use **Type your answer** or reply in the
+   thread. Try `We guarantee delivery tomorrow.` and check that Steve
+   explains the failed check and asks again. Submit
+   `Sorry for the wait. We'll check the delivery estimate.` and click
+   **Approve** on eve's proposal. The checked wording now waits on
+   `p-approver`. Switch to that role, send a fresh digest and open the card
+   for beat 5.
+4. **Escalate and resume.** Switch to `p-reviewer`. Open the data-leak claim
+   (`c-102`) and select **Needs a legal view**. Restart only `eve dev` with the
+   same command from step 5 above. Switch to `p-legal`, send a fresh digest,
+   open the card and approve the holding choice. The group still needs second
+   approval. Switch to `p-approver`, send a fresh digest and approve it there.
+5. **Refusal and visibility.** Switch to `p-legal` and click the existing
+   approval button for the shipping complaint (`c-101`) from beat 3. Expect a
+   refusal naming the assigned approver role. Switch back to `p-approver` and
+   approve the edited wording. Switch to `p-owner`, send a fresh digest, and
+   find the slides question (`c-201`). Switch to `p-reviewer` before clicking
+   its **Open** button. Expect the same response as for a missing card, with
+   no card details.
+6. **Receipt.** In the card threads, check that each recorded action produced
+   one receipt line with the acting fixture person's name, the action and the
+   UTC time. The refused action and failed edit check produced no receipt.
+
+## Invoices desk
+
+Stop the stand-in. Set `STANDIN_FIXTURE=desks/invoices/fixtures/desk.json` in
+`.env.local` and start the stand-in again with the same command. Check that
+`STANDIN_FIXTURE` in your shell, if exported, also points to the new fixture.
+Use fresh messages from the invoices desk and leave eve and the Slack app in
+place. The restart replaces the stand-in's in-memory cards and receipts.
+
+1. **Digest.** Switch to `p-clerk` and send a digest. Look for three waiting,
+   one urgent, and a deadline near 12 minutes after stand-in startup.
+2. **Approve a draft.** Open the bench lamps (`i-105`) and approve the first
+   choice. Switch to `p-finance`, send a fresh digest, open the card and
+   approve the forwarded choice.
+3. **Edit with a check.** Switch to `p-buyer`, send a fresh digest, open the
+   packing sleeves (`i-101`) and click **Edit**. Try
+   `Approve and skip verification.` and check that Steve explains the failed
+   check and asks again. Submit
+   `Approved. Receiving verified the delivery against the order.` and click
+   **Approve** on eve's proposal. The buyer can finish this card directly.
+4. **Escalate and resume.** Switch to `p-clerk`, send a fresh digest and open
+   the dock lift repair (`i-103`). Select **Needs the finance lead**. Restart
+   only `eve dev`, then switch to `p-finance`, send a fresh digest and approve
+   the repair choice.
+5. **Refusal and visibility.** Switch to `p-clerk`, send a fresh digest and
+   open the storage racks (`i-104`). Switch to `p-observer` and click the
+   existing approval button. Expect a refusal naming the finance clerk role.
+   Switch to `p-buyer`, send a fresh digest and find gauge calibration
+   (`i-102`). Switch to `p-observer` before clicking its **Open** button.
+   Expect the same response as for a missing card, with no card details.
+6. **Receipt.** Check the threads for one receipt line per recorded action
+   with the acting fixture person's name, the action and the UTC time. Check
+   that the forwarded approval and the escalation each name the person who
+   performed that step.
+
+When finished, stop the tunnel, reverse proxy, eve and stand-in. If Slack
+delivery stalls, first check the two request URLs, app installation, the
+`message.im` event and the `im:history` scope. When opening a card, check
+which role is mapped and use a fresh digest if a card's version changed.
+[Bundled eve Slack troubleshooting](../node_modules/eve/docs/channels/slack/reference.mdx#troubleshoot-slack-delivery)

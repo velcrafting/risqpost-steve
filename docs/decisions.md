@@ -77,3 +77,7 @@ Made by the project owner unless marked as proposed.
 33. **Thread receipt.** `drawReceipt` can include a separate routing line. Use only its summary for this package to keep the thread to the required one line per recorded action. The desk keeps the next person on the receipt, and the reassigned card shows its history when opened.
 34. **Repeated delivery.** The desk returns the same receipt on a retry, without saying whether this was the first result. The options are to keep retries stateless or add delivery state to suppress a repeated Slack line. Keep Steve stateless so a retry can recover missed delivery. The desk records one receipt, and Slack may deliver its line again.
 35. **Ambiguous write outcome.** A closed connection that refuses the request can be reported as no write. If a response can have been lost after the write, leave the controls and report that Steve could not confirm the action. A retry uses the same desk key. If the desk already returned a receipt and Slack fails, report the recorded action and the Slack failure.
+
+## 2026-12-02, P07-second-desk-and-live-run
+
+36. **Existing subject-word matches.** The options were to allow the existing wording, edit it outside P07's file scope, or keep the test strict and report the matches. Kept the strict test. On the P07 base, it flags `post` in `agent/instructions.md:8` and in `agent/lib/card-actions.ts:6` and `:55`. The steward can coordinate subject-neutral wording with the file owners and rerun the gate.
