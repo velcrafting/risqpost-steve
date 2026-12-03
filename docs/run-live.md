@@ -72,9 +72,12 @@ installs the Slack app, enters every secret and completes the model sign-in.
    }
    ```
 
-   In Slack app settings, use `https://<tunnel-host>/eve/v1/slack` as the
-   **Request URL** under both **Event Subscriptions** and **Interactivity &
-   Shortcuts**. Wait for Slack to verify the event URL and save both settings.
+   The manifest carries no URLs. Once the tunnel runs, in Slack app settings:
+   open **Event Subscriptions**, turn it on, set the **Request URL** to
+   `https://<tunnel-host>/eve/v1/slack`, wait for Slack to verify it, check
+   that the bot events are `app_mention` and `message.im`, and save. Then open
+   **Interactivity & Shortcuts**, turn it on, set the same **Request URL**,
+   and save. Buttons do nothing until interactivity is on.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
    · [Bundled eve CLI reference](../node_modules/eve/docs/reference/cli/index.md#eve-dev)

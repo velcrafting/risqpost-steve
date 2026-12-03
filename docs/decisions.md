@@ -120,3 +120,7 @@ Made by the project owner unless marked as proposed.
 
 - **The contract names the first desk.** `CardSummary.group` ("For risqpost, the account") and `Card.item.text` in `contract/desk.openapi.json` use the first desk as examples. This breaks architecture rule 5. Proposal: neutral wording. Then the expected failure `the fixed desk contract describes fields without subject examples` in `tests/e2e/repository.test.mjs` becomes a normal test.
 - **Decision 37 trade-offs, now shown by the end-to-end test.** Clicking an unavailable card replaces the whole digest message. A replayed click repeats the thread line. Both need a lead ruling: accept them, or plan a change.
+
+## 2026-12-03, Slack manifest repair (steward)
+
+53. **The manifest carries no URLs.** Slack refused to create the app from `slack/manifest.json` ("We can't translate a manifest with errors"). The steward removed the top-level `$type`, both placeholder `request_url` fields and the `interactivity` block, and added `bot_user.always_online: true`. Scopes and events are unchanged. The owner sets the Request URL for **Event Subscriptions** and **Interactivity & Shortcuts** in Slack once the tunnel runs (`docs/run-live.md`, step 6). The manifest test now checks that no URL and no `$type` are present. **Not verified:** that Slack accepts this manifest. Only the owner can try it.

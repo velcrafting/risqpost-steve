@@ -71,11 +71,11 @@ test("the Slack manifest grants exactly the intended access and enables direct m
     bot: ["app_mentions:read", "chat:write", "im:history", "im:write"],
   });
   assert.deepEqual(manifest.settings.event_subscriptions.bot_events, ["app_mention", "message.im"]);
-  assert.deepEqual(manifest.settings.interactivity, {
-    is_enabled: true,
-    request_url: "https://your-agent.example/eve/v1/slack",
-  });
-  assert.equal(manifest.settings.event_subscriptions.request_url, manifest.settings.interactivity.request_url);
+  // Slack refused placeholder URLs at app creation. The owner adds the real URL and turns on
+  // interactivity in Slack's settings once the tunnel runs (docs/run-live.md, step 6).
+  assert.equal(manifest.settings.event_subscriptions.request_url, undefined);
+  assert.equal(manifest.settings.interactivity, undefined);
+  assert.equal(Object.hasOwn(manifest, "$type"), false);
   assert.equal(manifest.features.app_home.messages_tab_enabled, true);
   assert.equal(manifest.features.app_home.messages_tab_read_only_enabled, false);
 });
