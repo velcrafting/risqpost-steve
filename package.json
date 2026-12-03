@@ -21,7 +21,8 @@
     "typecheck": "tsc",
     "test": "node --test \"tests/**/*.test.{js,mjs,cjs,ts,mts,cts}\"",
     "check": "python3 scripts/validate_project.py . && pnpm run generate --check && pnpm run typecheck && pnpm test && EVE_TELEMETRY_DISABLED=1 eve info && EVE_TELEMETRY_DISABLED=1 eve build",
-    "standin": "node standin/server.ts"
+    "standin": "node standin/server.ts",
+    "eval": "EVE_TELEMETRY_DISABLED=1 node evals/run.mjs"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
