@@ -68,8 +68,10 @@ async function refreshCard(slack: SlackHandle, messageTs: string, actor: string,
 /** Returns `true` when the click was one of Steve's card buttons. */
 export async function handleCardAction(
   action: SlackInteractionAction,
-  { slack }: SlackInteractionContext,
+  ctx: SlackInteractionContext,
+  startEdit?: (ctx: SlackInteractionContext, cardId: string, version: string) => Promise<unknown>,
 ): Promise<boolean> {
+  const { slack } = ctx;
   const kinds = Object.keys(CARD_ACTIONS) as (keyof typeof CARD_ACTIONS)[];
   const kind = kinds.find(key => CARD_ACTIONS[key] === action.actionId);
   if (!kind) return false;
@@ -95,8 +97,18 @@ export async function handleCardAction(
   }
 
   if (kind === "edit") {
-    logOutcome("unavailable");
-    await tellClicker("Editing is not built yet.");
+    if (!startEdit) {
+      logOutcome("unavailable");
+      await tellClicker("Editing is not built yet.");
+      return true;
+    }
+    try {
+      await startEdit(ctx, cardId, version);
+      logOutcome("edit_started");
+    } catch {
+      logOutcome("delivery_failed");
+      await tellClicker("Steve could not start the edit. Try again.");
+    }
     return true;
   }
 
