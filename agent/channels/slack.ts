@@ -13,12 +13,13 @@
  */
 import { slackChannel } from "eve/channels/slack";
 import { handleCardAction } from "../lib/card-actions.ts";
+import { startEdit } from "../lib/edit-handoff.ts";
 
 export default slackChannel({
   botName: "Steve",
-  // A request for approval goes to the person it is for, not to the whole thread.
-  approvalChannel: () => "direct-message",
+  // Keep the wording prompt by the card and send write approvals by DM.
+  approvalChannel: interaction => interaction.request.kind === "question" ? "ephemeral" : "direct-message",
   async onInteraction(action, ctx) {
-    await handleCardAction(action, ctx);
+    await handleCardAction(action, ctx, startEdit);
   },
 });
