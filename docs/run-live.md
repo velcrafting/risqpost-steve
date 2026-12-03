@@ -37,9 +37,11 @@ installs the Slack app, enters every secret and completes the model sign-in.
    EVE_TELEMETRY_DISABLED=1 pnpm exec eve dev --port 2000 --no-default-extensions
    ```
 
-   Type `/login` and choose **ChatGPT Subscription**. Finish the sign-in in
-   the browser that eve or `codex login` opens. The configured `chatgpt()`
-   uses your subscription in local `eve dev`. `eve deploy` refuses it.
+   The configured `chatgpt()` takes its sign-in from Codex. If
+   `codex login status` says "Logged in using ChatGPT", there is nothing to
+   do. Otherwise type `/login`, choose **ChatGPT Subscription** and finish the
+   sign-in that `codex login` opens. It works only in local `eve dev`:
+   `eve deploy` refuses it.
    Before any deployment, the owner must switch to
    `anthropic("claude-sonnet-5-5")` from `eve/models/anthropic` and provide
    `ANTHROPIC_API_KEY` in the server environment.
