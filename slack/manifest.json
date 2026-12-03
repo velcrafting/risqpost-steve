@@ -24,12 +24,6 @@
     }
   },
   "settings": {
-    "event_subscriptions": {
-      "bot_events": [
-        "app_mention",
-        "message.im"
-      ]
-    },
     "org_deploy_enabled": false,
     "socket_mode_enabled": false,
     "token_rotation_enabled": false

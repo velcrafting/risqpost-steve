@@ -70,10 +70,11 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   assert.deepEqual(manifest.oauth_config.scopes, {
     bot: ["app_mentions:read", "chat:write", "im:history", "im:write"],
   });
-  assert.deepEqual(manifest.settings.event_subscriptions.bot_events, ["app_mention", "message.im"]);
-  // Slack refused placeholder URLs at app creation. The owner adds the real URL and turns on
-  // interactivity in Slack's settings once the tunnel runs (docs/run-live.md, step 6).
-  assert.equal(manifest.settings.event_subscriptions.request_url, undefined);
+  // Slack rejects event subscriptions without a Request URL unless socket mode is on, and refused
+  // placeholder URLs. The owner subscribes to exactly app_mention and message.im, with the real URL,
+  // and turns on interactivity once the tunnel runs (docs/run-live.md, step 6).
+  assert.equal(manifest.settings.event_subscriptions, undefined);
+  assert.equal(manifest.settings.socket_mode_enabled, false);
   assert.equal(manifest.settings.interactivity, undefined);
   assert.equal(Object.hasOwn(manifest, "$type"), false);
   assert.equal(manifest.features.app_home.messages_tab_enabled, true);

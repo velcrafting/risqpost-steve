@@ -11,7 +11,7 @@ installs the Slack app, enters every secret and completes the model sign-in.
 2. In [Slack app settings](https://api.slack.com/apps), choose **Create New
    App** → **From a manifest**, select the test workspace and paste
    [slack/manifest.json](../slack/manifest.json) as JSON. Install the app in that
-   workspace. Keep the four bot scopes and two events from the manifest.
+   workspace. Keep the four bot scopes from the manifest. The two events are added in step 6.
 3. **Owner only — secrets.** Create the Git-ignored `.env.local` using
    [.env.example](../.env.example) as a reference. Set `SLACK_BOT_TOKEN` to the
    **Bot User OAuth Token** from **OAuth & Permissions** and
@@ -74,8 +74,9 @@ installs the Slack app, enters every secret and completes the model sign-in.
 
    The manifest carries no URLs. Once the tunnel runs, in Slack app settings:
    open **Event Subscriptions**, turn it on, set the **Request URL** to
-   `https://<tunnel-host>/eve/v1/slack`, wait for Slack to verify it, check
-   that the bot events are `app_mention` and `message.im`, and save. Then open
+   `https://<tunnel-host>/eve/v1/slack` and wait for Slack to verify it.
+   Under **Subscribe to bot events**, add exactly `app_mention` and
+   `message.im`, then save. Slack may ask you to reinstall the app. Then open
    **Interactivity & Shortcuts**, turn it on, set the same **Request URL**,
    and save. Buttons do nothing until interactivity is on.
    Open **Steve** → **Messages** in Slack for the walkthrough.
