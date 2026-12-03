@@ -4,7 +4,7 @@ Steve is an open-source Slack agent, built on [eve](https://eve.dev). He brings 
 
 Steve is made by risqpost, a platform that helps brands decide what, if anything, to say back when people post about them. risqpost is the first thing Steve works with. It is not the only thing he can work with.
 
-**Status:** a skeleton that type-checks and builds. The design is fixed and the build is planned; the six beats are not built yet. No model, Slack app or desk is connected.
+**Status.** The six beats have local integration coverage with fixture data and fake Slack. The second desk runs the same digest, approval and escalation flow. The live Slack walkthrough is open. See [integration evidence](docs/evidence.md).
 
 ## Purpose
 
@@ -48,12 +48,12 @@ Needs Node 24 or newer and pnpm.
 
 ```sh
 pnpm install
-pnpm run check
+EVE_TELEMETRY_DISABLED=1 pnpm run check
 ```
 
-`check` validates the project metadata, lists what eve found (`eve info`) and builds the agent (`eve build`). To talk to Steve locally, run `pnpm run dev`; this needs a model credential, which you set up yourself through eve's `/login`.
+`check` validates the project and generated desk types, type-checks the code, runs the model-free tests, runs `eve info` and builds the agent. Local conversation turns use the owner's ChatGPT subscription through eve's `chatgpt()` model and Codex sign-in. Follow the [live run guide](docs/run-live.md) for the local stand-in and agent commands.
 
-eve's command line sends usage telemetry by default. Set `EVE_TELEMETRY_DISABLED=1`, or run `pnpm exec eve telemetry disable` once.
+Set `EVE_TELEMETRY_DISABLED=1` for eve commands to disable CLI usage telemetry.
 
 ## Where things are
 
@@ -68,7 +68,7 @@ eve's command line sends usage telemetry by default. Set `EVE_TELEMETRY_DISABLED
 
 ## Next action
 
-Run the build plan in `docs/plan/README.md`, starting with wave 1 (P01, P02, P03).
+The project owner runs the [live Slack walkthrough](docs/run-live.md) with both made-up desks.
 
 ## Publication
 

@@ -17,7 +17,9 @@ export type SlackMessageCall = {
   [field: string]: unknown;
 };
 
-export function createFakeSlack(reply: (method: string) => { ok: boolean } = () => ({ ok: true })) {
+export function createFakeSlack(
+  reply: (method: string, body: SlackMessageCall) => { ok: boolean } = () => ({ ok: true }),
+) {
   const calls: { method: string; body: SlackMessageCall }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -31,7 +33,7 @@ export function createFakeSlack(reply: (method: string) => { ok: boolean } = () 
       blocks: fields.blocks === undefined ? undefined : JSON.parse(fields.blocks),
     };
     calls.push({ method, body });
-    return Response.json(reply(method));
+    return Response.json(reply(method, body));
   };
   return { calls, fetch };
 }

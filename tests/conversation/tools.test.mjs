@@ -12,6 +12,8 @@ test("eve info lists only the question tool, and the desk is the only connection
     process.execPath, ["node_modules/eve/bin/eve.js", "info", "--json"],
     { cwd: root, env: { ...process.env, EVE_TELEMETRY_DISABLED: "1" }, encoding: "utf8" },
   ));
+  assert.equal(info.status, "ready");
+  assert.equal(info.diagnostics?.errors, 0);
   assert.deepEqual(info.tools, ["ask_question"]);
   assert.deepEqual(readdirSync(new URL("../../agent/connections", import.meta.url)), ["desk.ts"]);
 });

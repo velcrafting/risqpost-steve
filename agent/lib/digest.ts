@@ -2,7 +2,7 @@ import { actorFromPrincipal } from "./actor.ts";
 import { drawDigest } from "./cards.ts";
 import type { desk } from "./desk-client.ts";
 import type { Digest } from "./desk-types.ts";
-import { sendDirectMessage } from "./slack-dm.ts";
+import { sendDirectMessage } from "./slack-post.ts";
 
 type DigestDesk = Pick<typeof desk, "listDigests" | "listWaiting">;
 
