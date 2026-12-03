@@ -65,3 +65,7 @@ Made by the project owner unless marked as proposed.
 ## 2026-12-02, P05-digest
 
 - **The one-shot entry point needs a strip-compatible desk client.** Node 26 rejects the parameter properties in `DeskProblem` in the fixed `agent/lib/desk-client.ts` with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. That client could be transpiled before running the script, or the steward could declare and assign its two fields explicitly. The latter keeps the repository's direct Node entry points working without a build step. P05 keeps the fixed file intact, loads the default client only when needed, and tests the sender with the in-process stand-in. The source entry point is blocked on Node 26 until the steward applies the field change.
+
+## 2026-12-03, fixed-file repair (approved by the owner)
+
+30. **`DeskProblem` declares its fields.** Node 26 strips types and rejects TypeScript parameter properties (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`). So `agent/lib/desk-client.ts` could not load in tests or in `scripts/digest-now.mjs`. The owner approved a change to this fixed file: the class declares `status` and `problem` and assigns them in the constructor. Behaviour and API are unchanged. Found by P04 and P05.

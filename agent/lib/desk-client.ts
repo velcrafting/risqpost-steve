@@ -10,11 +10,13 @@ import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt } from ".
 
 /** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
 export class DeskProblem extends Error {
-  constructor(
-    readonly status: number,
-    readonly problem: Problem,
-  ) {
+  readonly status: number;
+  readonly problem: Problem;
+
+  constructor(status: number, problem: Problem) {
     super(problem.message);
+    this.status = status;
+    this.problem = problem;
     this.name = "DeskProblem";
   }
 }
