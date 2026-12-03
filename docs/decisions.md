@@ -108,6 +108,15 @@ Made by the project owner unless marked as proposed.
 
 ## 2026-12-03, P08-integration
 
-- **Slack helper imports.** Keep a compatibility module or update the sole caller and remove the duplicate module. Updated the import in `agent/lib/digest.ts` as part of the merge into `slack-post.ts`. Kept each delivery path's error handling.
-- **Fixed contract wording.** Remove the first desk's examples from the `CardSummary.group` and `Card.item.text` descriptions, or keep the fixed contract and report both with an expected failure. Kept the fixed contract. The repository guard exempts those two exact strings and the strict contract test reproduces the defect. The lead can approve neutral wording for the fixed contract.
-- **Edit and receipt evidence.** Run a live conversation or stop at the model-free hand-off and desk receipt. Used the signed click, a stub turn boundary, and the real desk client. Kept live question, approval and edit receipt delivery open and cited decision 48 for the steward's completed evals.
+49. **Slack helper imports.** Keep a compatibility module or update the sole caller and remove the duplicate module. Updated the import in `agent/lib/digest.ts` as part of the merge into `slack-post.ts`. Kept each delivery path's error handling.
+50. **Fixed contract wording.** Remove the first desk's examples from the `CardSummary.group` and `Card.item.text` descriptions, or keep the fixed contract and report both with an expected failure. Kept the fixed contract. The repository guard exempts those two exact strings and the strict contract test reproduces the defect. The lead can approve neutral wording for the fixed contract.
+51. **Edit and receipt evidence.** Run a live conversation or stop at the model-free hand-off and desk receipt. Used the signed click, a stub turn boundary, and the real desk client. Kept live question, approval and edit receipt delivery open and cited decision 48 for the steward's completed evals.
+
+## 2026-12-03, steward rulings on wave 4
+
+52. **P08: decisions 49 to 51 accepted.** Two small edits outside its file list are accepted. `agent/lib/digest.ts` changed only its import, which the helper merge needs. `tests/conversation/tools.test.mjs` gained two stricter assertions: `eve info` is ready and reports no errors. The six beats pass on fixtures for risqpost. On invoices, beats 1, 2, 4 and 6 pass. The test confirmed both trade-offs from decision 37.
+
+### For the lead (proposed, not changed)
+
+- **The contract names the first desk.** `CardSummary.group` ("For risqpost, the account") and `Card.item.text` in `contract/desk.openapi.json` use the first desk as examples. This breaks architecture rule 5. Proposal: neutral wording. Then the expected failure `the fixed desk contract describes fields without subject examples` in `tests/e2e/repository.test.mjs` becomes a normal test.
+- **Decision 37 trade-offs, now shown by the end-to-end test.** Clicking an unavailable card replaces the whole digest message. A replayed click repeats the thread line. Both need a lead ruling: accept them, or plan a change.
