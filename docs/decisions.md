@@ -81,3 +81,9 @@ Made by the project owner unless marked as proposed.
 ## 2026-12-02, P07-second-desk-and-live-run
 
 36. **Existing subject-word matches.** The options were to allow the existing wording, edit it outside P07's file scope, or keep the test strict and report the matches. Kept the strict test. On the P07 base, it flags `post` in `agent/instructions.md:8` and in `agent/lib/card-actions.ts:6` and `:55`. The steward can coordinate subject-neutral wording with the file owners and rerun the gate.
+
+## 2026-12-03, steward rulings on wave 2
+
+37. **P04: decisions 31 to 35 accepted.** 31 was settled by decision 30. 33 follows the acceptance test: one thread line equal to `receipt.summary`, so the thread does not show `drawReceipt`'s "Now with" line. 32 and 34 are trade-offs P08 should check: an unavailable card replaces the whole clicked message, which can be a digest, and a repeated Slack delivery can repeat the thread line while the desk records once.
+38. **P05 accepted.** Its desk-client blocker was resolved by decision 30. `scripts/digest-now.mjs` reads `DESK_URL`, `DESK_TOKEN` and `SLACK_BOT_TOKEN` (eve's `callSlackApi` falls back to `SLACK_BOT_TOKEN`). Run it with `node --env-file=.env.local`, as `docs/run-live.md` says.
+39. **P07: decision 36 accepted.** The strict subject-word test stays. After P04 merged, the only hit left was "post" in `agent/instructions.md` line 8. The steward changed "never post or send anything" to "never send anything". The meaning is the same. P06 owns that file next.
