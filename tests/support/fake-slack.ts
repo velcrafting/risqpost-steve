@@ -13,7 +13,7 @@ export type SlackMessageCall = {
   ts?: string;
   thread_ts?: string;
   user?: string;
-  blocks?: { type: string; text?: { type: string; text: string }; elements?: SlackControl[] }[];
+  blocks?: { type: string; text?: { type: string; text: string }; elements?: SlackControl[]; accessory?: SlackControl }[];
   [field: string]: unknown;
 };
 

@@ -9,6 +9,7 @@ import { createStandin } from "../../standin/server.ts";
 import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
 import { blockControls, blockLines } from "../support/blocks.ts";
+import { FEEDBACK_ACTION, feedbackBlocks, handleFeedback } from "../../agent/lib/feedback.ts";
 
 const now = Date.parse("2026-12-02T14:02:00Z");
 const deskOrigin = "http://desk.invalid";
@@ -149,7 +150,7 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.deepEqual(sectionLines(why.body), ["Why it matters\nPraise from a long-time customer. A short thank-you is usual."]);
   const choices = controls(calls[0].body, CARD_ACTIONS.decide);
   assert.equal(choices.length, 1);
-  assert.equal(await click({ actionId: choices[0].action_id, value: choices[0].value, threadTs }), 200);
+  assert.equal(await click({ actionId: choices[0].action_id, value: choices[0].value, label: choices[0].text?.text, threadTs }), 200);
 
   const receipts = await activity("c-103");
   assert.equal(receipts.length, 1);
@@ -161,7 +162,11 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.deepEqual(calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
   assert.equal(calls[1].body.ts, messageTs);
   assert.equal(controls(calls[1].body, CARD_ACTIONS.decide).length, 0);
-  assert.ok(sectionLines(calls[1].body).includes("Waiting on someone else."));
+  // The card leaves the reviewer's hands, so it shrinks to one line with View receipt.
+  assert.deepEqual(sectionLines(calls[1].body), [
+    "📨 Approved 1 by you · sent for a second approval · now with Ilya Brandt · A thank-you from a long-time customer",
+  ]);
+  assert.equal((calls[1].body.blocks?.[0] as { accessory?: { action_id: string } }).accessory?.action_id, CARD_ACTIONS.receipt);
   assert.equal(receipts[0].summary, "Mara Quill sent the decision for approval · 14:02");
   checkReceiptLine(calls[2].body, receipts[0].summary, threadTs);
 });
@@ -328,4 +333,46 @@ test("other controls and malformed card references do nothing, and edit stays a 
   assert.deepEqual(calls.map(({ method, body }) => [method, body.user, body.text]), [
     ["chat.postEphemeral", "UREVIEW", "Editing is not built yet."],
   ]);
+});
+
+test("View receipt on a settled card shows the desk's record privately and writes nothing", async t => {
+  const { requests } = setup(t);
+  const { click, calls } = startChannel();
+  await click(approve("c-103"));
+  const settled = calls[0].body;
+  const button = (settled.blocks?.[0] as { accessory?: { action_id: string; value: string } }).accessory;
+  assert.equal(button?.action_id, CARD_ACTIONS.receipt);
+  const writes = requests.filter(request => request.method === "POST").length;
+  await click({ actionId: button!.action_id, value: button!.value });
+  const shown = calls.at(-1)!;
+  assert.equal(shown.method, "chat.postEphemeral");
+  assert.equal(shown.body.user, "UREVIEW");
+  assert.deepEqual(sectionLines(shown.body), ["Receipt\nMara Quill sent the decision for approval · 14:02"]);
+  assert.equal(requests.filter(request => request.method === "POST").length, writes);
+});
+
+test("feedback buttons under a reply are thanked privately and record nothing", async () => {
+  const fake = createFakeSlack();
+  const channel = slackChannel({
+    credentials: { botToken: "slack-test-credential", signingSecret: fakeSigningSecret },
+    api: { apiBaseUrl: "https://slack.invalid/api/", fetch: fake.fetch },
+    async onInteraction(action, ctx) {
+      assert.equal(await handleFeedback(action, ctx), true);
+    },
+  });
+  const route = channel.routes.find(route => route.transport !== "websocket" && route.method === "POST");
+  assert.ok(route && route.transport !== "websocket");
+  const pending: Promise<unknown>[] = [];
+  const never = (): never => assert.fail("Feedback must not start a session");
+  await route.handler(signSlackAction(fakeSigningSecret, { actionId: FEEDBACK_ACTION, value: "helpful", messageTs }), {
+    from: () => ({ create: never, send: never, respond: never, cancel: never, compact: never, clear: never, end: never }),
+    resolveSession: never, attachSession: never, to: never, params: {},
+    experimental: { subscriptions: { emit: never } }, waitUntil: task => pending.push(task), requestIp: null,
+    describe: never, listSkillFiles: never, readSkill: never, invokeTool: never,
+  });
+  await Promise.all(pending);
+  assert.deepEqual(fake.calls.map(({ method, body }) => [method, body.user, body.text]), [
+    ["chat.postEphemeral", "UREVIEW", "Thanks for the feedback."],
+  ]);
+  assert.equal(feedbackBlocks[0].elements[0].type, "feedback_buttons");
 });

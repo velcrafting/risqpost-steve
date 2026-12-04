@@ -77,12 +77,17 @@ test("the stand-in sends one digest each to the reviewer and owner, with the rea
   assert.deepEqual(messages.map(message => message.get("channel")), ["DUREVIEW", "DUOWNER"]);
 
   // The fixture makes c-102 due 15 minutes after the stand-in starts.
-  assert.equal(messages[0].get("text"), "3 waiting for you\n1 urgent\nThe oldest has 15 minutes left");
+  const dueAt = new Date(now.getTime() + 15 * 60_000);
+  const utc = dueAt.toISOString().slice(11, 16);
+  assert.equal(messages[0].get("text"), "3 waiting for you\n1 urgent\nThe oldest is due 2 Dec, " + utc + " UTC");
   assert.match(messages[1].get("text") ?? "", /^2 waiting for you\n/);
   assert.equal(messages[0].get("mrkdwn"), "false");
   const blocks = JSON.parse(messages[0].get("blocks") ?? "[]");
-  assert.equal(blocks.find((block: { type: string }) => block.type === "section")?.text.type, "plain_text");
-  assert.equal(blocks.filter((block: { type: string }) => block.type === "actions").length, 3);
+  // Each card title is plain text with Open beside it; the urgent card comes first.
+  const rows = blocks.filter((block: { accessory?: unknown }) => block.accessory);
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((row: { text: { type: string } }) => row.text.type === "plain_text"));
+  assert.match(JSON.stringify(blocks[1]), new RegExp("<!date\\^" + Math.floor(dueAt.getTime() / 1000)));
 });
 
 test("escalating c-102 moves its next digest entry from the reviewer to Legal", async () => {

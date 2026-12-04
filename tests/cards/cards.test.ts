@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CARD_ACTIONS, decodeCardRef, decodeMoreRef } from "../../agent/lib/card-actions.ts";
 import {
-  drawCard, drawDigest, drawEscalationPicker, drawReceipt, drawRefusal, drawWhy, timeLeft, toSlackMessage, type Drawn,
+  drawActivity, drawCard, drawDigest, drawEscalationPicker, drawReceipt, drawRefusal, drawSettled, drawWhy, settledLine, timeLeft, toSlackMessage, type Drawn,
 } from "../../agent/lib/cards.ts";
 import { blockControls, blockLines } from "../support/blocks.ts";
 import type { Card, CardSummary, Digest, Receipt } from "../../agent/lib/desk-types.ts";
@@ -47,26 +47,36 @@ function controls(drawn: Drawn) {
   return blockControls(drawn.blocks);
 }
 
-test("digest shows the count, urgency, earliest due time and a versioned Open per card", () => {
+const token = (seconds: number, utc: string) =>
+  `<!date^${seconds}^{date_short_pretty} at {time}|2 Dec, ${utc} UTC>, in your local time`;
+
+test("digest: N waiting for you, urgent first, local-time deadlines and Open beside each card", () => {
   const drawn = drawDigest(digest, summaries, now);
   assert.deepEqual(lines(drawn), [
-    "3 waiting for you",
-    "1 urgent",
-    "The oldest has 40 minutes left",
-    "Check the quote\nWorkshop · 2 hours left",
-    "Confirm the delivery\nSupplies · 40 minutes left",
-    "Review the estimate\nTools · 3 hours left",
+    "*3 waiting for you*",
+    "🔴 1 urgent · The oldest is due " + token(1796215200, "12:40"),
+    "Check the quote",
+    "🔴 Urgent · Due " + token(1796220000, "14:00") + " · Workshop",
+    "Confirm the delivery",
+    "Due " + token(1796215200, "12:40") + " · Supplies",
+    "Review the estimate",
+    "Due " + token(1796223600, "15:00") + " · Tools",
   ]);
-  assert.equal(drawn.fallbackText, "3 waiting for you\n1 urgent\nThe oldest has 40 minutes left");
-  const buttons = controls(drawn).filter(control => control.type === "button");
-  assert.equal(buttons.length, 3);
-  for (const [index, button] of buttons.entries()) {
+  assert.equal(drawn.fallbackText, "3 waiting for you\n1 urgent\nThe oldest is due 2 Dec, 12:40 UTC");
+  const rows = drawn.blocks.filter(block => block.type === "section" && block.accessory);
+  assert.equal(rows.length, 3);
+  for (const [index, row] of rows.entries()) {
+    const button = row.accessory as { action_id: string; text: { text: string }; value: string };
     assert.equal(button.action_id, CARD_ACTIONS.open);
-    assert.equal(button.text?.text, "Open");
-    assert.deepEqual(decodeCardRef(button.value), {
-      cardId: summaries[index].id, version: summaries[index].version,
-    });
+    assert.equal(button.text.text, "Open");
+    assert.deepEqual(decodeCardRef(button.value), { cardId: summaries[index].id, version: summaries[index].version });
   }
+});
+
+test("digest lists urgent cards first, whatever order the desk sent", () => {
+  const drawn = drawDigest(digest, [summaries[1], summaries[2], summaries[0]], now);
+  assert.deepEqual(lines(drawn).filter((_, index) => index >= 2 && index % 2 === 0),
+    ["Check the quote", "Confirm the delivery", "Review the estimate"]);
 });
 
 test("digest caps the rows at ten and counts the rest, including the earliest deadline beyond the cap", () => {
@@ -75,11 +85,10 @@ test("digest caps the rows at ten and counts the rest, including the earliest de
   }));
   cards[11].due_at = "2026-12-02T11:50:00Z";
   const drawn = drawDigest({ ...digest, waiting: 12, urgent: 0 }, cards, now);
-  assert.equal(controls(drawn).length, 10);
-  assert.equal(lines(drawn).length, 13);
+  assert.equal(drawn.blocks.filter(block => block.accessory).length, 10);
   assert.equal(lines(drawn).at(-1), "2 more");
-  assert.equal(lines(drawn)[1], "The oldest is overdue by 10 minutes");
-  assert.match(lines(drawn)[2], /No deadline$/);
+  assert.equal(lines(drawn)[1], "The oldest was due <!date^1796212200^{date_short_pretty} at {time}|2 Dec, 11:50 UTC>, in your local time");
+  assert.match(lines(drawn)[3], /No deadline · Workshop$/);
 });
 
 // 2026-12-02T14:00:00Z is 1796220000 seconds after the epoch.
@@ -184,11 +193,31 @@ test("only allowed controls show on waiting cards and no controls show on termin
   assert.deepEqual(blockControls(waiting.blocks).map(control => control.action_id), [CARD_ACTIONS.more]);
   assert.equal(blockLines(waiting.blocks).at(-1), "Waiting on someone else.");
 
-  for (const state of ["done", "held"] as const) {
+  for (const [state, line] of [["done", "✅ Done · Check the quote"], ["held", "⏸️ Held · Check the quote"]] as const) {
     const settled = drawCard({ ...card, state }, now);
-    assert.deepEqual(blockControls(settled.blocks), []);
-    assert.doesNotMatch(blockLines(settled.blocks).join("\n"), /Waiting on someone else/);
+    assert.deepEqual(blockLines(settled.blocks), [line]);
+    assert.equal(settled.blocks.length, 1);
+    const button = settled.blocks[0].accessory as { action_id: string; text: { text: string } };
+    assert.deepEqual([button.action_id, button.text.text], [CARD_ACTIONS.receipt, "View receipt"]);
   }
+});
+
+test("a settled card shrinks to one line that says what this person did", () => {
+  const next = { id: "p-r", display_name: "Reviewer R" };
+  assert.equal(settledLine(receipt, 1), "✅ Approved 1 by you");
+  assert.equal(settledLine({ ...receipt, outcome: "awaiting_approval", next }, 2),
+    "📨 Approved 2 by you · sent for a second approval · now with Reviewer R");
+  assert.equal(settledLine({ ...receipt, action: "hold", outcome: "held" }), "⏸️ Held by you");
+  assert.equal(settledLine({ ...receipt, action: "skip", outcome: "skipped" }), "⏭️ Skipped by you");
+  assert.equal(settledLine({ ...receipt, action: "escalate", outcome: "escalated", next }), "↗️ Escalated by you · now with Reviewer R");
+  const drawn = drawSettled({ id: "c-1", version: "3", title: "Check the quote", state: "done" }, "✅ Approved 1 by you");
+  assert.deepEqual(blockLines(drawn.blocks), ["✅ Approved 1 by you · Check the quote"]);
+  assert.deepEqual(decodeCardRef((drawn.blocks[0].accessory as { value: string }).value), { cardId: "c-1", version: "3" });
+});
+
+test("the receipt view lists the desk's lines, privately", () => {
+  assert.deepEqual(blockLines(drawActivity([receipt]).blocks), ["Receipt\nReviewer Q approved the estimate · 12:00"]);
+  assert.deepEqual(blockLines(drawActivity([]).blocks), ["Receipt\nNothing recorded yet."]);
 });
 
 test("why it matters is shown in the desk's words", () => {
