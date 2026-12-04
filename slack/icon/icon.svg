@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect width="1024" height="1024" fill="#14454C"/>
+  <ellipse cx="512" cy="330" rx="210" ry="58" fill="none" stroke="#F2C14E" stroke-width="34"/>
+  <text x="512" y="700" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="400" fill="#FFF6E9" letter-spacing="-8">eve</text>
+</svg>

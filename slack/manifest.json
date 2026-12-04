@@ -1,6 +1,9 @@
 {
   "display_information": {
-    "name": "Steve"
+    "name": "Steve",
+    "description": "St. Eve, patron saint of cross-functional work. Brings you the decision; never makes it.",
+    "background_color": "#14454c",
+    "long_description": "Steve brings a decision to you where you already work, and you finish it there. One message says what is waiting for you and how long the oldest has left. Each card shows the item, why it matters and the drafted choices. You approve one, edit it, hold it, skip it or hand it to someone else, and every answer leaves a one-line record: who, what, when.\n\nSteve never decides and never speaks for you. The system the decision comes from makes every rule: who may approve, which checks an edit must pass, where an escalation goes. Steve carries your answer back and files it. He reads only messages sent to him.\n\nTo most people he is Steve. To those who read the fine print, he is St. Eve: built on eve, and quietly devoted to the meetings you no longer need."
   },
   "features": {
     "app_home": {
