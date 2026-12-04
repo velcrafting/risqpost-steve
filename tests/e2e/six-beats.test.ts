@@ -115,10 +115,16 @@ function sections({ body }: Message) {
   return blockLines(body.blocks);
 }
 
+/** A native card block, if the message is one. */
+function isNative({ body }: Message) {
+  return body.blocks?.some(block => block.type === "card") ?? false;
+}
+
 /** Controls in actions rows and beside sections (accessories). */
 function interactive(body: SlackMessageCall): SlackControl[] {
   return body.blocks?.flatMap(block => [
     ...(block.type === "actions" ? block.elements ?? [] : []),
+    ...(block.type === "card" ? (block as { actions?: SlackControl[] }).actions ?? [] : []),
     ...(block.accessory ? [block.accessory as SlackControl] : []),
   ]) ?? [];
 }
@@ -126,7 +132,8 @@ function interactive(body: SlackMessageCall): SlackControl[] {
 function control(message: Message, kind: keyof typeof CARD_ACTIONS, fields: Record<string, string>) {
   const actionId = CARD_ACTIONS[kind];
   for (const action of interactive(message.body)) {
-    if (action.action_id !== actionId) continue;
+    // Open buttons under the digest table carry their row number: "steve.card.open.2".
+    if (action.action_id !== actionId && !action.action_id.startsWith(actionId + ".")) continue;
     const values = action.options?.map(option => option.value) ?? [action.value];
     for (const value of values) {
       if (!value) continue;
@@ -134,7 +141,7 @@ function control(message: Message, kind: keyof typeof CARD_ACTIONS, fields: Reco
       if (Object.entries(fields).every(([key, expected]) => ref[key] === expected)) {
         assert.equal(typeof message.body.channel, "string");
         return {
-          actionId, channelId: message.body.channel, messageTs: message.ts,
+          actionId: action.action_id, channelId: message.body.channel, messageTs: message.ts,
           ...(action.options ? { selectedOptionValue: value } : { value }),
         };
       }
@@ -206,7 +213,11 @@ for (const scenario of scenarios) {
     const choiceMessage = await open(digest, choice, first, "1");
     const original = fixture.cards.find(card => card.id === choice);
     assert.ok(original);
-    for (const text of [original.item.text + (original.item.author ? "\n— " + original.item.author : ""),
+    // A one-choice card is Slack's native card, with the item as an mrkdwn quote; the fixture text has no
+    // characters that need escaping. Otherwise the rich-text layout shows it literally.
+    const native = isNative(choiceMessage);
+    const author = original.item.author ? (native ? "\n— _" + original.item.author + "_" : "\n— " + original.item.author) : "";
+    for (const text of [(native ? "> " : "") + original.item.text + author,
       original.choices.map((choice, index) => index + 1 + ". " + choice.text).join("\n")]) {
       assert.ok(sections(choiceMessage)?.includes(text));
     }
@@ -255,14 +266,29 @@ for (const scenario of scenarios) {
 
     // 4. Send the selected reason, then open the reassigned card with a fresh channel.
     const escalationMessage = await open(digest, escalation, first, "1");
-    const menu = interactive(escalationMessage.body).find(element => element.action_id === CARD_ACTIONS.more);
     const escalateOption = encodeMoreRef({ cardId: escalation, version: "1", action: "escalate" });
-    assert.ok(menu?.options?.some(option => option.value === escalateOption));
-    const pickerStart = h.calls.length;
-    assert.equal(await click({
-      actionId: CARD_ACTIONS.more, selectedOptionValue: escalateOption,
-      channelId: escalationMessage.body.channel as string, messageTs: escalationMessage.ts, userId: first,
-    }), 200);
+    const where = { channelId: escalationMessage.body.channel as string, userId: first };
+    let pickerStart: number;
+    if (isNative(escalationMessage)) {
+      // More opens a private menu; its Escalate… button names the card message.
+      const more = control(escalationMessage, "menu", { cardId: escalation, version: "1" });
+      const menuStart = h.calls.length;
+      assert.equal(await click({ ...more, userId: first }), 200);
+      const [menu] = h.calls.slice(menuStart).filter(({ method, body }) => method === "chat.postEphemeral" && body.user === first);
+      assert.ok(menu);
+      const option = interactive(menu.body).find(element =>
+        element.value === encodeMoreRef({ cardId: escalation, version: "1", action: "escalate", cardTs: escalationMessage.ts }));
+      assert.ok(option, "Missing Escalate… in the More menu");
+      pickerStart = h.calls.length;
+      assert.equal(await click({ actionId: option.action_id, value: option.value, messageTs: "1796220000.999998", ...where }), 200);
+    } else {
+      const menu = interactive(escalationMessage.body).find(element => element.action_id === CARD_ACTIONS.more);
+      assert.ok(menu?.options?.some(option => option.value === escalateOption));
+      pickerStart = h.calls.length;
+      assert.equal(await click({
+        actionId: CARD_ACTIONS.more, selectedOptionValue: escalateOption, messageTs: escalationMessage.ts, ...where,
+      }), 200);
+    }
     const [picker] = h.calls.slice(pickerStart).filter(({ method, body }) =>
       method === "chat.postEphemeral" && body.user === first);
     assert.ok(picker);
@@ -280,7 +306,7 @@ for (const scenario of scenarios) {
     const routeReason = fixture.groups.flatMap(group => group.escalation_reasons).find(entry => entry.id === reason);
     assert.ok(routeReason);
     const escalationSummary = person(first).display_name + " escalated the card (" + routeReason.label + ")";
-    assert.ok(sections(routedCard)?.includes(escalationSummary + "."));
+    assert.ok(sections(routedCard)?.some(line => line.split("\n").includes(escalationSummary + ".")));
     assert.equal(await click({
       ...control(routedCard, "decide", { cardId: escalation, version: "2", choiceId: "a" }), userId: next,
     }), 200);

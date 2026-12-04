@@ -36,6 +36,20 @@ const context = (mrkdwn: string): SlackBlock => ({ type: "context", elements: [{
 const richText = (...elements: unknown[]): SlackBlock => ({ type: "rich_text", elements });
 const textRun = (text: string, style?: Record<string, boolean>) => ({ type: "text", text: literal(text), ...(style && { style }) });
 
+/** A table cell Slack shows literally. */
+const rawCell = (text: string) => ({ type: "raw_text", text });
+
+/** A table cell with a deadline each reader sees in their own time zone. */
+function dueCell(dueAt: string | null | undefined, now: Date) {
+  if (!dueAt) return rawCell("No deadline");
+  const date = {
+    type: "date", timestamp: Math.floor(Date.parse(dueAt) / 1000),
+    format: "{date_short_pretty} at {time}", fallback: utcTime(dueAt),
+  };
+  const overdue = Date.parse(dueAt) <= now.getTime();
+  return richText({ type: "rich_text_section", elements: overdue ? [textRun("Overdue, was "), date] : [date] });
+}
+
 /** Cut a string for a Slack field with a length limit. */
 function cut(text: string, max: number) {
   return text.length <= max ? text : text.slice(0, max - 1) + "…";
@@ -120,20 +134,31 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Dra
 
   const blocks: SlackBlock[] = [{ type: "section", text: { type: "mrkdwn", text: `*${title}*` } }];
   if (summary.length) blocks.push(context(summary.join(" · ")));
-  blocks.push({ type: "divider" });
-  for (const { id, version, title, group, priority, due_at } of ordered.slice(0, 10)) {
-    blocks.push(
-      {
-        type: "section",
-        text: { type: "plain_text", text: literal(title.trim() ? title : "Decision"), emoji: false },
-        accessory: {
-          type: "button", action_id: CARD_ACTIONS.open, text: plain("Open"),
-          value: encodeCardRef({ cardId: id, version }),
-        },
-      },
-      context([statusLine(priority, due_at, now), ...(group.trim() ? [escapeSlack(group)] : [])].join(" · ")),
-    );
+  // Slack's native table: one row per card, urgent first, the deadline as a
+  // local-time date element. Open buttons sit under the table, by row number.
+  const shown = ordered.slice(0, 10);
+  const groups = shown.some(card => card.group.trim());
+  const rows: unknown[][] = [[rawCell("#"), rawCell("Decision"), rawCell("Due, in your local time"), ...(groups ? [rawCell("Group")] : [])]];
+  for (const [index, { title, group, priority, due_at }] of shown.entries()) {
+    const name = cut(title.trim() ? title : "Decision", 150);
+    rows.push([
+      rawCell(String(index + 1)),
+      richText({ type: "rich_text_section", elements: [
+        textRun(priority === "urgent" ? `🔴 ${name}` : name, priority === "urgent" ? { bold: true } : undefined),
+      ] }),
+      dueCell(due_at, now),
+      ...(groups ? [rawCell(cut(literal(group), 60))] : []),
+    ]);
   }
+  blocks.push({
+    type: "table",
+    column_settings: [{ align: "right" }, { is_wrapped: true }, { is_wrapped: true }, ...(groups ? [{ is_wrapped: true }] : [])],
+    rows,
+  });
+  blocks.push({ type: "actions", elements: shown.map(({ id, version }, index) => ({
+    type: "button", action_id: `${CARD_ACTIONS.open}.${index + 1}`, text: plain(`Open ${index + 1}`),
+    value: encodeCardRef({ cardId: id, version }), ...(index === 0 && { style: "primary" }),
+  })) });
   if (cards.length > 10) blocks.push(context(`${cards.length - 10} more`));
   return { blocks, fallbackText: fallback.join("\n") };
 }
@@ -212,12 +237,97 @@ const moreLabels: Record<MoreAction, string> = {
   escalate: "Escalate…",
 };
 
+/** The confirm dialog on an Approve button. */
+function approveConfirm(number: number, text: string) {
+  return {
+    title: plain(`Approve choice ${number}?`),
+    text: plain(cut(`“${literal(text)}”\n\nSteve files this as your decision.`, 300)),
+    confirm: plain("Approve"),
+    deny: plain("Not yet"),
+  };
+}
+
+/** Quote desk text in mrkdwn, escaped, keeping every line inside the quote. */
+function quoted(text: string) {
+  return escapeSlack(text).split("\n").map(line => `> ${line}`).join("\n");
+}
+
+/**
+ * Slack's native `card` block, for a card with at most one choice whose text
+ * fits the block's limits. Three buttons at most: More, Edit and Approve 1.
+ * Anything else keeps the rich-text layout below.
+ */
+function drawNativeCard(card: DeskCard, now: Date): Drawn | null {
+  if (card.choices.length > 1) return null;
+  const title = card.title.trim() ? card.title : "Decision";
+  const subtitle = statusLine(card.priority, card.due_at, now);
+  const body = quoted(card.item.text) + (card.item.author ? `\n— _${escapeSlack(card.item.author)}_` : "");
+  const notes: string[] = [];
+  const choice = card.choices[0];
+  if (choice) notes.push(`1. ${escapeSlack(choice.text)}`);
+  if (card.history_note) notes.push(escapeSlack(card.history_note));
+  if (!card.allowed.length) notes.push("Waiting on someone else.");
+  const subtext = notes.join("\n");
+  if (title.length > 150 || subtitle.length > 150 || body.length > 200 || subtext.length > 200) return null;
+
+  const ref = { cardId: card.id, version: card.version };
+  const actions: unknown[] = [
+    { type: "button", action_id: CARD_ACTIONS.menu, text: plain("More"), value: encodeCardRef(ref) },
+  ];
+  if (card.allowed.includes("edit")) {
+    actions.push({ type: "button", action_id: CARD_ACTIONS.edit, text: plain("Edit"), value: encodeCardRef(ref) });
+  }
+  if (choice && card.allowed.includes("decide")) {
+    actions.push({
+      type: "button", action_id: CARD_ACTIONS.decide, text: plain("Approve 1"), style: "primary",
+      value: encodeCardRef({ ...ref, choiceId: choice.id }), confirm: approveConfirm(1, choice.text),
+    });
+  }
+  return {
+    blocks: [{
+      type: "card",
+      title: { type: "plain_text", text: literal(title), emoji: true },
+      subtitle: { type: "mrkdwn", text: subtitle },
+      body: { type: "mrkdwn", text: body },
+      ...(subtext && { subtext: { type: "mrkdwn", text: subtext } }),
+      actions,
+    }],
+    fallbackText: `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`,
+  };
+}
+
+/**
+ * What More opens, privately, under a native card: the actions the card has
+ * no room for. Each one names the card message, so it redraws that card.
+ */
+export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
+  const ref = { cardId: card.id, version: card.version, cardTs };
+  const options: MoreAction[] = ["why"];
+  const link = card.item.link && /^https:\/\//.test(card.item.link) ? card.item.link : undefined;
+  if (link) options.push("original");
+  if (card.allowed.includes("hold")) options.push("hold");
+  if (card.allowed.includes("skip")) options.push("skip");
+  if (card.allowed.includes("escalate") && card.escalation_reasons.length) options.push("escalate");
+  return {
+    blocks: [{ type: "actions", elements: options.map(action => ({
+      type: "button",
+      action_id: `${CARD_ACTIONS.more}.${action}`,
+      text: plain(moreLabels[action]),
+      value: encodeMoreRef({ ...ref, action }),
+      ...(action === "original" && { url: link }),
+    })) }],
+    fallbackText: "More for this card.",
+  };
+}
+
 /**
  * The calm card: a bold title, one status line, the item as a quote, the
  * numbered choices and one row of buttons. Everything else is in the ⋯ menu.
  */
 export function drawCard(card: DeskCard, now: Date): Drawn {
   if (card.state === "done" || card.state === "held") return drawSettled(card);
+  const native = drawNativeCard(card, now);
+  if (native) return native;
   const blocks: SlackBlock[] = [];
   const title = card.title.trim() ? card.title : "Decision";
   blocks.push(richText({ type: "rich_text_section", elements: [textRun(title, { bold: true })] }));
@@ -247,12 +357,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
         text: plain(`Approve ${number}`),
         value: encodeCardRef({ ...ref, choiceId: choice.id }),
         ...(index === 0 && { style: "primary" }),
-        confirm: {
-          title: plain(`Approve choice ${number}?`),
-          text: plain(cut(`“${literal(choice.text)}”\n\nSteve files this as your decision.`, 300)),
-          confirm: plain("Approve"),
-          deny: plain("Not yet"),
-        },
+        confirm: approveConfirm(number, choice.text),
       });
     }
   }
