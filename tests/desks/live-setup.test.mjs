@@ -73,6 +73,8 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   // Map P07 (decision 60): `commands` carries /steve. The manifest has no URL; the owner sets the
   // command's Request URL once the tunnel runs (docs/run-live.md, step 6).
   assert.deepEqual(manifest.features.slash_commands.map(command => [command.command, command.url]), [["/steve", undefined]]);
+  // Map P09: one global shortcut, carried by the same scope and the interactivity Request URL.
+  assert.deepEqual(manifest.features.shortcuts.map(shortcut => [shortcut.type, shortcut.callback_id]), [["global", "steve.waiting"]]);
   // Slack rejects event subscriptions without a Request URL unless socket mode is on, and refused
   // placeholder URLs. The owner subscribes to exactly app_mention and message.im, with the real URL,
   // and turns on interactivity once the tunnel runs (docs/run-live.md, step 6).
