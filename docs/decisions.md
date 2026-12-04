@@ -149,3 +149,17 @@ The owner approved the build order in the "Steve in Slack" map. These records us
     - **Trade-off.** Questions in words ("why is this urgent?") work only in a DM for now. Linking a channel to a desk group stays held (map, "Cards posted in a channel").
     - **No new scope.** Mentions already arrive with `app_mentions:read`; replies use `chat:write`; the DM uses `im:write`.
 59. **Map P18: deadline nudges.** `agent/schedules/nudges.ts` runs every 15 minutes, 08:00 to 17:59 server time on weekdays, the digest's days. It asks the desk who has cards waiting, and sends each person one DM listing the cards due 45 to 60 minutes from now: the title with Open beside it, and "⏰ Due in about an hour: …, in your local time". No model runs. Steve keeps no record of what he sent: each run covers its own 15-minute window of due times, so a card is nudged once. A run that fails or is skipped loses that window's nudges; the digest still lists the card. **Hard to change later without state:** the cron interval and `NUDGE_EVERY_MINUTES` must stay equal, which the schedule enforces by building its cron from the constant. Quiet hours and per-person settings stay with the desk; when the desk has them, it can leave a person out of `listDigests`.
+60. **Map P05: records for the approved Slack scopes.** The owner approved each scope below in the "Steve in Slack" map (3 and 4 December 2026). This record comes first, as rule 7 of the architecture and the project rules require. Each scope is added to `slack/manifest.json` and to the manifest test only by the package that uses it, and the owner reinstalls the app to grant it. None of them lets Steve read messages beyond those sent to him.
+
+    | Scope | Package | What Steve does with it | What it does not allow |
+    |---|---|---|---|
+    | `commands` | map P07, P09 | `/steve` and `/steve time`; with shortcuts, the shortcut menu | Reading any conversation |
+    | `assistant:write` | map P08 | The agent label, side panel, suggested prompts, thread titles and status | Reading channels; the panel tells Steve the viewed channel's ID only |
+    | `reactions:write` | map P11 | ✅ on a digest once everything in it is done | Seeing other people's reactions (`reactions:read` stays held) |
+    | `pins:write` | map P11 | Pin a digest the person asks to keep | Reading pins elsewhere |
+    | `bookmarks:write` | map P11 | Bookmark a desk queue in a channel when someone asks | Reading the channel |
+    | `canvases:write` | map P12 | A weekly decision-log canvas built from the desk's receipts | Reading other canvases; the desk stays the source of truth |
+    | `links:read`, `links:write` | map P13 | Unfurl a pasted link to the desk's own registered domain as a live card | Unfurling any other domain; Slack sends only registered domains |
+    | `lists:write` | map P15 | A read-only Slack List mirror of the queue | Taking decisions from the List; the desk stays the source of truth |
+
+    Held scopes stay out: `channels:history`, `groups:history`, `mpim:history`, `files:read`, `files:write`, `users:read`, `reactions:read` and search. Changing that needs a new record.
