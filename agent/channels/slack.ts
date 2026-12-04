@@ -15,6 +15,7 @@ import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
 import { handleCardAction } from "../lib/card-actions.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
+import { handleHomeOpened } from "../lib/home.ts";
 import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
 
@@ -28,6 +29,13 @@ export default slackChannel({
     if (isDirectMessage(message.channelId)) return { auth: defaultSlackAuth(message, ctx) };
     if (ctx.edit) return null;
     return answerSharedMention(ctx, message);
+  },
+  // With `onEvent` defined, eve sends DMs and edits there unless these hooks claim them first.
+  onDirectMessage: (ctx, message) => ({ auth: defaultSlackAuth(message, ctx) }),
+  onMessageEdited: (ctx, edit) =>
+    isDirectMessage(edit.message.channelId) ? { auth: defaultSlackAuth(edit.message, ctx) } : null,
+  async onEvent(ctx) {
+    await handleHomeOpened(ctx);
   },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;

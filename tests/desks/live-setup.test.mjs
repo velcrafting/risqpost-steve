@@ -79,6 +79,8 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   assert.equal(Object.hasOwn(manifest, "$type"), false);
   assert.equal(manifest.features.app_home.messages_tab_enabled, true);
   assert.equal(manifest.features.app_home.messages_tab_read_only_enabled, false);
+  // Map P06: the Home tab needs no scope, only the app_home_opened event (docs/run-live.md, step 6).
+  assert.equal(manifest.features.app_home.home_tab_enabled, true);
 });
 
 test("the Slack manifest carries Steve's identity within Slack's limits", () => {
