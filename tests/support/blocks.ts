@@ -22,7 +22,12 @@ function cell(value: Element): string {
  */
 export function blockLines(blocks: Block[] | undefined): string[] {
   return (blocks ?? []).flatMap(block => {
-    if (block.type === "section" || block.type === "header") return [(block.text as { text: string }).text];
+    if (block.type === "header") return [(block.text as { text: string }).text];
+    if (block.type === "section") {
+      // A section's text, then each of its fields as its own line.
+      const text = block.text ? [(block.text as { text: string }).text] : [];
+      return [...text, ...((block.fields ?? []) as { text: string }[]).map(field => field.text)];
+    }
     if (block.type === "context") {
       return [(block.elements as { text?: string }[]).map(element => element.text ?? "").join(" ")];
     }
@@ -47,8 +52,16 @@ export type Control = {
   options?: { text: { text: string }; value: string; url?: string }[];
 };
 
-/** Every interactive element, in order. */
+/** Every interactive element, in order: action rows, a card's actions and a section's button. */
 export function blockControls(blocks: Block[] | undefined): Control[] {
   return (blocks ?? []).flatMap(block =>
-    block.type === "actions" ? block.elements as Control[] : block.type === "card" ? block.actions as Control[] ?? [] : []);
+    block.type === "actions" ? block.elements as Control[]
+      : block.type === "card" ? block.actions as Control[] ?? []
+      : block.type === "section" && block.accessory ? [block.accessory as Control]
+      : []);
+}
+
+/** A message's blocks, then the blocks of each attachment, in the order Slack shows them. */
+export function messageBlocks(message: { blocks?: Block[]; attachments?: { blocks?: Block[] }[] }): Block[] {
+  return [...(message.blocks ?? []), ...(message.attachments ?? []).flatMap(attachment => attachment.blocks ?? [])];
 }

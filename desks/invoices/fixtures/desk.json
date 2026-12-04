@@ -56,6 +56,7 @@
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 35,
+      "arrived_minutes_ago": 120,
       "title": "480 for packing sleeves",
       "item": {
         "text": "Packing sleeves cost 480. The delivered quantity matches the purchase order.",
@@ -74,6 +75,7 @@
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 70,
+      "arrived_minutes_ago": 60,
       "title": "235 for gauge calibration",
       "item": {
         "text": "Gauge calibration costs 235. The service report lists all four gauges.",
@@ -92,6 +94,7 @@
       "waiting_on": "p-clerk",
       "priority": "urgent",
       "due_in_minutes": 12,
+      "arrived_minutes_ago": 240,
       "title": "3,400 for a dock lift repair",
       "item": {
         "text": "The dock lift repair costs 3,400. The emergency callout added an extra service line.",
@@ -110,6 +113,7 @@
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 45,
+      "arrived_minutes_ago": 180,
       "title": "2,150 for storage racks",
       "item": {
         "text": "The storage racks cost 2,150. Receiving confirmed the delivery.",
@@ -128,6 +132,7 @@
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 120,
+      "arrived_minutes_ago": 30,
       "title": "1,280 for bench lamps",
       "item": {
         "text": "The bench lamps cost 1,280. All units arrived and passed inspection.",

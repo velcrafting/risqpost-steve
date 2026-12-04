@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { CARD_ACTIONS, encodeMoreRef } from "../../agent/lib/card-actions.ts";
+import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
 import { desk, DeskProblem } from "../../agent/lib/desk-client.ts";
 import { sendDigests } from "../../agent/lib/digest.ts";
 import socialFixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
@@ -9,7 +9,7 @@ import type { Fixture } from "../../standin/desk.ts";
 import { createStandin } from "../../standin/server.ts";
 import { createFakeSlack, type SlackControl, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
-import { blockLines } from "../support/blocks.ts";
+import { blockLines, messageBlocks } from "../support/blocks.ts";
 
 const now = new Date("2026-12-02T14:02:00Z");
 const deskOrigin = "http://desk.invalid";
@@ -110,19 +110,15 @@ function setup(t: TestContext, fixture: Fixture, people: Record<string, string>)
 
 type Message = { body: SlackMessageCall; ts: string };
 
+/** What a message shows. Its own sections are plain text; a card's embed is escaped mrkdwn. */
 function sections({ body }: Message) {
   for (const block of body.blocks ?? []) if (block.type === "section") assert.equal(block.text?.type, "plain_text");
-  return blockLines(body.blocks);
+  return blockLines(messageBlocks(body as never));
 }
 
-/** A native card block, if the message is one. */
-function isNative({ body }: Message) {
-  return body.blocks?.some(block => block.type === "card") ?? false;
-}
-
-/** Controls in actions rows and beside sections (accessories). */
+/** Controls in actions rows and beside sections (accessories), in the message and its embed. */
 function interactive(body: SlackMessageCall): SlackControl[] {
-  return body.blocks?.flatMap(block => [
+  return (messageBlocks(body as never) as SlackMessageCall["blocks"])?.flatMap(block => [
     ...(block.type === "actions" ? block.elements ?? [] : []),
     ...(block.type === "card" ? (block as { actions?: SlackControl[] }).actions ?? [] : []),
     ...(block.accessory ? [block.accessory as SlackControl] : []),
@@ -213,15 +209,14 @@ for (const scenario of scenarios) {
     const choiceMessage = await open(digest, choice, first, "1");
     const original = fixture.cards.find(card => card.id === choice);
     assert.ok(original);
-    // A one-choice card is Slack's native card, with the item as an mrkdwn quote; the fixture text has no
-    // characters that need escaping. Otherwise the rich-text layout shows it literally.
-    const native = isNative(choiceMessage);
-    const author = original.item.author ? (native ? "\n— _" + original.item.author + "_" : "\n— " + original.item.author) : "";
-    assert.ok(sections(choiceMessage).includes((native ? "> " : "") + original.item.text + author));
-    // One choice sits in the native card's subtext; several sit in a table, one row each.
+    // The card is an embed: the item as an mrkdwn quote under its title (the fixture text has no characters
+    // that need escaping), who wrote it, then each answer with its wording.
+    const shown = sections(choiceMessage);
+    const urgent = original.priority === "urgent" ? "🔴 " : "";
+    assert.ok(shown.includes(urgent + "*" + original.title + "*\n> " + original.item.text), shown.join("\n"));
+    if (original.item.author) assert.ok(shown.some(line => line.startsWith("*" + original.item.author + "*")));
     for (const [index, choice] of original.choices.entries()) {
-      assert.ok(sections(choiceMessage).some(line => line.split("\n").includes(index + 1 + ". " + choice.text) || line === choice.text ||
-        (line.startsWith(index + 1 + " | ") && line.includes(choice.text))), choice.text);
+      assert.ok(shown.includes("*" + (index + 1) + " · " + (choice.label ?? "Answer " + (index + 1)) + "*\n" + choice.text), choice.text);
     }
     const approvalClick = {
       ...control(choiceMessage, "decide", { cardId: choice, version: "1", choiceId: "a" }), userId: first,
@@ -269,17 +264,10 @@ for (const scenario of scenarios) {
     // 4. Send the selected reason, then open the reassigned card with a fresh channel.
     const escalationMessage = await open(digest, escalation, first, "1");
     const where = { channelId: escalationMessage.body.channel as string, userId: first };
-    // More opens a private menu; its Escalate… button names the card message.
-    const more = control(escalationMessage, "menu", { cardId: escalation, version: "1" });
-    const menuStart = h.calls.length;
-    assert.equal(await click({ ...more, userId: first }), 200);
-    const [menu] = h.calls.slice(menuStart).filter(({ method, body }) => method === "chat.postEphemeral" && body.user === first);
-    assert.ok(menu);
-    const option = interactive(menu.body).find(element =>
-      element.value === encodeMoreRef({ cardId: escalation, version: "1", action: "escalate", cardTs: escalationMessage.ts }));
-    assert.ok(option, "Missing Escalate… in the More menu");
+    // The card's Escalate… button opens the reason picker privately; the click carries the card message.
+    const escalate = control(escalationMessage, "more", { c: escalation, v: "1", a: "escalate" });
     const pickerStart = h.calls.length;
-    assert.equal(await click({ actionId: option.action_id, value: option.value, messageTs: "1796220000.999998", ...where }), 200);
+    assert.equal(await click({ ...escalate, ...where }), 200);
     const [picker] = h.calls.slice(pickerStart).filter(({ method, body }) =>
       method === "chat.postEphemeral" && body.user === first);
     assert.ok(picker);
@@ -297,7 +285,7 @@ for (const scenario of scenarios) {
     const routeReason = fixture.groups.flatMap(group => group.escalation_reasons).find(entry => entry.id === reason);
     assert.ok(routeReason);
     const escalationSummary = person(first).display_name + " escalated the card (" + routeReason.label + ")";
-    assert.ok(sections(routedCard)?.some(line => line.split("\n").includes(escalationSummary + ".")));
+    assert.ok(sections(routedCard).includes(escalationSummary + "."));
     assert.equal(await click({
       ...control(routedCard, "decide", { cardId: escalation, version: "2", choiceId: "a" }), userId: next,
     }), 200);

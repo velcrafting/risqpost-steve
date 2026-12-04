@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { slackChannel } from "eve/channels/slack";
 import { CARD_ACTIONS, decodeMoreRef, encodeMoreRef, handleCardAction } from "../../agent/lib/card-actions.ts";
+import { EMBED_COLORS } from "../../agent/lib/cards.ts";
 import type { Receipt } from "../../agent/lib/desk-types.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import type { Fixture } from "../../standin/desk.ts";
 import { createStandin } from "../../standin/server.ts";
 import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
-import { blockControls, blockLines } from "../support/blocks.ts";
+import { blockControls, blockLines, messageBlocks } from "../support/blocks.ts";
 import { FEEDBACK_ACTION, feedbackBlocks, handleFeedback } from "../../agent/lib/feedback.ts";
 
 const now = Date.parse("2026-12-02T14:02:00Z");
@@ -99,15 +100,16 @@ function startChannel(reply?: Parameters<typeof createFakeSlack>[0]) {
   };
 }
 
-function controls({ blocks }: SlackMessageCall, actionId: string) {
-  assert.ok(blocks);
-  return blockControls(blocks).filter(control => control.action_id === actionId);
+function controls(body: SlackMessageCall, actionId: string) {
+  assert.ok(body.blocks);
+  return blockControls(messageBlocks(body as never)).filter(control => control.action_id === actionId);
 }
 
-function sectionLines({ blocks }: SlackMessageCall) {
-  assert.ok(blocks);
-  for (const block of blocks) if (block.type === "section") assert.equal(block.text?.type, "plain_text");
-  return blockLines(blocks);
+/** What the message shows. Its own sections are plain text; a card's embed is escaped mrkdwn. */
+function sectionLines(body: SlackMessageCall) {
+  assert.ok(body.blocks);
+  for (const block of body.blocks) if (block.type === "section") assert.equal(block.text?.type, "plain_text");
+  return blockLines(messageBlocks(body as never));
 }
 
 /** Choose an option in the card's ⋯ menu (rich-text layout). */
@@ -119,10 +121,16 @@ function more(body: SlackMessageCall, action: string) {
 }
 
 /**
- * Choose one of the card's other actions. A native card has a More button that
- * opens a private menu; the menu message is removed from `calls` afterwards.
+ * Choose one of the card's other actions. The card has a button for each; an
+ * older native card had a More button that opened a private menu, and the menu
+ * message is removed from `calls` afterwards.
  */
 async function chooseMore(channel: ReturnType<typeof startChannel>, body: SlackMessageCall, action: string) {
+  const [direct] = controls(body, `${CARD_ACTIONS.more}.${action}`);
+  if (direct) {
+    assert.equal(decodeMoreRef(direct.value)?.cardTs, undefined);
+    return channel.click({ actionId: direct.action_id, value: direct.value, messageTs });
+  }
   if (controls(body, CARD_ACTIONS.more).length) return channel.click({ ...more(body, action), messageTs });
   const [button] = controls(body, CARD_ACTIONS.menu);
   assert.ok(button, "Missing More button");
@@ -158,9 +166,13 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.equal(calls[0].body.channel, "DTEST");
   assert.equal(calls[0].body.thread_ts, undefined);
   assert.equal(calls[0].body.mrkdwn, "false");
-  // A one-choice card is Slack's native card: the item quoted, then the desk's details and the choice.
-  assert.ok(sectionLines(calls[0].body).includes("> Five years with Cedarline and the support team is still the best.\n— _A customer_"));
-  assert.ok(sectionLines(calls[0].body).includes("Route: Community · Status: Choices ready\n1. Thank you for five years. We will pass this on to the team."));
+  // The card is an embed: who wrote the item, the title and the quoted item, the desk's details in the grid, then the choice.
+  const shown = sectionLines(calls[0].body);
+  assert.ok(shown.some(line => line.startsWith("*A customer* · <!date^")), shown.join("\n"));
+  assert.ok(shown.includes("*A thank-you from a long-time customer*\n> Five years with Cedarline and the support team is still the best."));
+  assert.ok(shown.includes("*Route*\nCommunity") && shown.includes("*Status*\nChoices ready"));
+  assert.ok(shown.includes("*1 · Thank them*\nThank you for five years. We will pass this on to the team."));
+  assert.equal((calls[0].body.attachments as { color: string }[])[0].color, EMBED_COLORS.ready);
   // Why it matters moved into the ⋯ menu, and shows only to the person who asks.
   assert.ok(!sectionLines(calls[0].body).includes("Praise from a long-time customer. A short thank-you is usual."));
   assert.equal(await chooseMore(channel, calls[0].body, "why"), 200);
@@ -216,8 +228,8 @@ test("an escalation is available to Legal after a fresh channel starts against t
 
   const legalChannel = startChannel();
   await legalChannel.click({ ...open("c-102", "ULEGAL"), channelId: "DLEGAL" });
-  // The desk's history note sits under the choice on the native card.
-  assert.ok(sectionLines(legalChannel.calls[0].body).some(line => line.endsWith("\nMara Quill escalated the card (Needs a legal view).")));
+  // The desk's history note is the embed's last line.
+  assert.ok(sectionLines(legalChannel.calls[0].body).includes("Mara Quill escalated the card (Needs a legal view)."));
   const [choice] = controls(legalChannel.calls[0].body, CARD_ACTIONS.decide);
   assert.deepEqual(JSON.parse(choice.value!), { cardId: "c-102", version: "2", choiceId: "a" });
   await legalChannel.click({ actionId: choice.action_id, value: choice.value, userId: "ULEGAL", channelId: "DLEGAL" });
@@ -305,7 +317,9 @@ for (const [kind, outcome, from] of [
     assert.equal(receipt.outcome, outcome);
     assert.deepEqual(calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
     assert.equal(calls[0].body.ts, messageTs);
-    assert.deepEqual(blockControls(calls[0].body.blocks), []);
+    // Only View receipt is left, and the embed is cleared.
+    assert.deepEqual(blockControls(calls[0].body.blocks).map(control => control.action_id), [CARD_ACTIONS.receipt]);
+    assert.deepEqual(calls[0].body.attachments, []);
     checkReceiptLine(calls[1].body, `Mara Quill ${outcome} the card · 14:02`);
   });
 }
