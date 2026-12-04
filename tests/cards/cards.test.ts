@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CARD_ACTIONS, decodeCardRef } from "../../agent/lib/card-actions.ts";
+import { CARD_ACTIONS, decodeCardRef, decodeMoreRef } from "../../agent/lib/card-actions.ts";
 import {
-  drawCard, drawDigest, drawReceipt, drawRefusal, timeLeft, toSlackMessage, type Drawn,
+  drawCard, drawDigest, drawEscalationPicker, drawReceipt, drawRefusal, drawWhy, timeLeft, toSlackMessage, type Drawn,
 } from "../../agent/lib/cards.ts";
+import { blockControls, blockLines } from "../support/blocks.ts";
 import type { Card, CardSummary, Digest, Receipt } from "../../agent/lib/desk-types.ts";
 
 const now = new Date("2026-12-02T12:00:00Z");
@@ -39,13 +40,11 @@ const receipt: Receipt = {
 };
 
 function lines(drawn: Drawn) {
-  return toSlackMessage(drawn).blocks.flatMap(block => (
-    block.type === "section" || block.type === "header" ? [(block.text as { text: string }).text] : []
-  ));
+  return blockLines(toSlackMessage(drawn).blocks);
 }
 
 function controls(drawn: Drawn) {
-  return drawn.card.children.flatMap(child => child.type === "actions" ? child.children : []);
+  return blockControls(drawn.blocks);
 }
 
 test("digest shows the count, urgency, earliest due time and a versioned Open per card", () => {
@@ -62,8 +61,8 @@ test("digest shows the count, urgency, earliest due time and a versioned Open pe
   const buttons = controls(drawn).filter(control => control.type === "button");
   assert.equal(buttons.length, 3);
   for (const [index, button] of buttons.entries()) {
-    assert.equal(button.id, CARD_ACTIONS.open);
-    assert.equal(button.label, "Open");
+    assert.equal(button.action_id, CARD_ACTIONS.open);
+    assert.equal(button.text?.text, "Open");
     assert.deepEqual(decodeCardRef(button.value), {
       cardId: summaries[index].id, version: summaries[index].version,
     });
@@ -83,64 +82,117 @@ test("digest caps the rows at ten and counts the rest, including the earliest de
   assert.match(lines(drawn)[2], /No deadline$/);
 });
 
-test("card puts the handoff first, then the item, reason, deadline, drafts and allowed controls", () => {
-  const drawn = drawCard({ ...card, history_note: "Sent for a second review." }, now);
-  assert.deepEqual(lines(drawn), [
-    "Sent for a second review.",
-    "Check the quote\nWorkshop",
-    "Can we use the shorter lead time?\nRequester Q",
-    "The updated estimate needs a decision.",
-    "2 hours left",
-    "Accept the estimate.",
-    "Ask for a revised estimate.",
+// 2026-12-02T14:00:00Z is 1796220000 seconds after the epoch.
+const dueToken = "<!date^1796220000^{date_short_pretty} at {time}|2 Dec, 14:00 UTC>, in your local time";
+
+test("calm card: bold title, one status line, quoted item, numbered choices, one button row", () => {
+  const drawn = drawCard(card, now);
+  const message = toSlackMessage(drawn);
+  assert.deepEqual(message.blocks.map(block => block.type),
+    ["rich_text", "context", "rich_text", "rich_text", "actions"]);
+  assert.deepEqual(blockLines(message.blocks), [
+    "Check the quote",
+    "🔴 Urgent · Due " + dueToken,
+    "Can we use the shorter lead time?\n— Requester Q",
+    "1. Accept the estimate.\n2. Ask for a revised estimate.",
   ]);
-  const actions = controls(drawn);
-  assert.deepEqual(actions.map(action => action.id), [
-    CARD_ACTIONS.decide, CARD_ACTIONS.decide, CARD_ACTIONS.edit, CARD_ACTIONS.hold,
-    CARD_ACTIONS.skip, CARD_ACTIONS.escalate,
+  // The title is bold, the item is a quote, the choices an ordered list. The group name is gone.
+  const [title, , quote, list] = message.blocks as any[];
+  assert.deepEqual(title.elements[0].elements[0].style, { bold: true });
+  assert.equal(quote.elements[0].type, "rich_text_quote");
+  assert.equal(list.elements[0].style, "ordered");
+  assert.doesNotMatch(JSON.stringify(message.blocks), /Workshop/);
+
+  const row = blockControls(message.blocks);
+  assert.deepEqual(row.map(control => [control.type, control.action_id, control.text?.text]), [
+    ["button", CARD_ACTIONS.decide, "Approve 1"],
+    ["button", CARD_ACTIONS.decide, "Approve 2"],
+    ["button", CARD_ACTIONS.edit, "Edit"],
+    ["overflow", CARD_ACTIONS.more, undefined],
   ]);
-  const buttons = actions.filter(action => action.type === "button");
-  assert.deepEqual(buttons.slice(2).map(button => button.label), ["Edit", "Hold", "Skip"]);
-  assert.deepEqual(buttons.map(button => decodeCardRef(button.value)), [
+  assert.equal(row[0].style, "primary");
+  assert.equal(row[1].style, undefined);
+  assert.deepEqual(row.slice(0, 3).map(control => decodeCardRef(control.value)), [
     { cardId: "c-1", version: "2", choiceId: "a" },
     { cardId: "c-1", version: "2", choiceId: "b" },
     { cardId: "c-1", version: "2" },
-    { cardId: "c-1", version: "2" },
-    { cardId: "c-1", version: "2" },
   ]);
-  assert.equal(drawn.fallbackText, "Check the quote\nWorkshop");
+  // Approve asks once before it files.
+  assert.ok(row[0].confirm && row[1].confirm);
+  assert.match(JSON.stringify(row[0].confirm), /Accept the estimate/);
+
+  const options = row[3].options!;
+  assert.deepEqual(options.map(option => option.text.text), ["Why it matters", "Hold", "Skip", "Escalate…"]);
+  assert.deepEqual(options.map(option => decodeMoreRef(option.value)), [
+    { cardId: "c-1", version: "2", action: "why" },
+    { cardId: "c-1", version: "2", action: "hold" },
+    { cardId: "c-1", version: "2", action: "skip" },
+    { cardId: "c-1", version: "2", action: "escalate" },
+  ]);
+  assert.ok(options.every(option => option.value.length <= 150));
+  assert.equal(drawn.fallbackText, "Check the quote\nUrgent · Due 2 Dec, 14:00 UTC");
 });
 
-test("escalation by itself carries a reason, the card and its version in each Slack option", () => {
-  const drawn = drawCard({ ...card, allowed: ["escalate"] }, now);
-  const rows = toSlackMessage(drawn).blocks.filter(block => block.type === "actions");
-  assert.deepEqual(rows, [{
-    type: "actions",
-    elements: [{
-      action_id: CARD_ACTIONS.escalate,
-      type: "static_select",
-      placeholder: { type: "plain_text", text: "Escalate", emoji: true },
-      options: [
-        { text: { type: "plain_text", text: "Budget review" }, value: '{"cardId":"c-1","version":"2","reasonId":"r-budget"}' },
-        { text: { type: "plain_text", text: "Schedule review" }, value: '{"cardId":"c-1","version":"2","reasonId":"r-schedule"}' },
-      ],
-    }],
-  }]);
+test("every time on a card is a local-time token followed by ', in your local time'", () => {
+  const normal = drawCard({ ...card, priority: "normal" }, now);
+  assert.equal(blockLines(normal.blocks)[1], "Due " + dueToken);
+  const late = drawCard({ ...card, priority: "normal" }, new Date("2026-12-02T15:00:00Z"));
+  assert.equal(blockLines(late.blocks)[1], "Overdue, was due " + dueToken);
+  assert.match(late.fallbackText, /Was due 2 Dec, 14:00 UTC$/);
+  const none = drawCard({ ...card, priority: "normal", due_at: null }, now);
+  assert.equal(blockLines(none.blocks)[1], "No deadline");
+  for (const drawn of [normal, late]) {
+    const tokens = JSON.stringify(drawn.blocks).match(/<!date\^[^>]+>(, in your local time)?/g) ?? [];
+    assert.ok(tokens.length > 0 && tokens.every(token => token.endsWith(", in your local time")));
+  }
+});
+
+test("a hand-off note is its own quiet line, and View original appears only for an https link", () => {
+  const drawn = drawCard({
+    ...card, history_note: "Sent for a second review.", item: { ...card.item, link: "https://desk.invalid/c-1" },
+  }, now);
+  assert.equal(blockLines(drawn.blocks)[2], "Sent for a second review.");
+  const options = blockControls(drawn.blocks).at(-1)!.options!;
+  assert.deepEqual(options[1], {
+    text: { type: "plain_text", text: "View original", emoji: true },
+    value: '{"c":"c-1","v":"2","a":"original"}',
+    url: "https://desk.invalid/c-1",
+  });
+  const unsafe = drawCard({ ...card, item: { ...card.item, link: "javascript:alert(1)" } }, now);
+  assert.ok(!JSON.stringify(unsafe.blocks).includes("View original"));
+});
+
+test("escalation reasons are picked privately, each option carrying the card, version, reason and card message", () => {
+  const drawn = drawEscalationPicker(card, "1796220120.000001");
+  const [select] = blockControls(drawn.blocks);
+  assert.equal(select.action_id, CARD_ACTIONS.escalate);
+  assert.equal(select.type, "static_select");
+  assert.deepEqual(select.options!.map(option => [option.text.text, decodeCardRef(option.value)]), [
+    ["Budget review", { cardId: "c-1", version: "2", reasonId: "r-budget", cardTs: "1796220120.000001" }],
+    ["Schedule review", { cardId: "c-1", version: "2", reasonId: "r-schedule", cardTs: "1796220120.000001" }],
+  ]);
 });
 
 test("only allowed controls show on waiting cards and no controls show on terminal cards", () => {
   const decideOnly = drawCard({ ...card, allowed: ["decide"] }, now);
-  assert.deepEqual(controls(decideOnly).map(control => control.id), [CARD_ACTIONS.decide, CARD_ACTIONS.decide]);
+  const decideRow = blockControls(decideOnly.blocks);
+  assert.deepEqual(decideRow.map(control => control.action_id),
+    [CARD_ACTIONS.decide, CARD_ACTIONS.decide, CARD_ACTIONS.more]);
+  assert.deepEqual(decideRow[2].options!.map(option => option.text.text), ["Why it matters"]);
 
   const waiting = drawCard({ ...card, allowed: [] }, now);
-  assert.deepEqual(controls(waiting), []);
-  assert.equal(lines(waiting).at(-1), "Waiting on someone else.");
+  assert.deepEqual(blockControls(waiting.blocks).map(control => control.action_id), [CARD_ACTIONS.more]);
+  assert.equal(blockLines(waiting.blocks).at(-1), "Waiting on someone else.");
 
   for (const state of ["done", "held"] as const) {
     const settled = drawCard({ ...card, state }, now);
-    assert.deepEqual(controls(settled), []);
-    assert.doesNotMatch(lines(settled).join("\n"), /Waiting on someone else/);
+    assert.deepEqual(blockControls(settled.blocks), []);
+    assert.doesNotMatch(blockLines(settled.blocks).join("\n"), /Waiting on someone else/);
   }
+});
+
+test("why it matters is shown in the desk's words", () => {
+  assert.deepEqual(blockLines(drawWhy(card).blocks), ["Why it matters\nThe updated estimate needs a decision."]);
 });
 
 test("time left rounds down to whole minutes or hours and distinguishes now and overdue", () => {
@@ -150,19 +202,28 @@ test("time left rounds down to whole minutes or hours and distinguishes now and 
   assert.equal(timeLeft("2026-12-02T11:49:01Z", now), "overdue by 10 minutes");
 });
 
-test("desk text is escaped and sent as plain text in sections and notifications", () => {
+test("desk text stays literal: rich text for the card, escaped mrkdwn for notes and notifications", () => {
   const drawn = drawCard({
     ...card,
     title: "Quote <A> & <B>",
     item: { text: "<!channel> <@U123> @here @everyone @CHANNEL & *urgent*" },
+    history_note: "<!here> moved by *someone*",
   }, now);
   const message = toSlackMessage(drawn);
-  assert.deepEqual(message.blocks[1].text, {
-    type: "plain_text",
-    text: "&lt;!channel&gt; &lt;@U123&gt; @\u200bhere @\u200beveryone @\u200bCHANNEL &amp; *urgent*",
-  });
+  // rich_text shows characters as written; only broadcast words are broken.
+  assert.equal(blockLines(message.blocks)[0], "Quote <A> & <B>");
+  assert.equal(blockLines(message.blocks)[3],
+    "<!channel> <@U123> @\u200bhere @\u200beveryone @\u200bCHANNEL & *urgent*");
+  assert.equal(blockLines(message.blocks)[2], "&lt;!here&gt; moved by *someone*");
   assert.equal(message.mrkdwn, false);
-  assert.equal(message.text, "Quote &lt;A&gt; &amp; &lt;B&gt;\nWorkshop");
+  assert.equal(message.text, "Quote &lt;A&gt; &amp; &lt;B&gt;\nUrgent · Due 2 Dec, 14:00 UTC");
+  // No desk text reaches a mrkdwn field unescaped.
+  for (const block of message.blocks) {
+    if (block.type !== "context") continue;
+    for (const { text } of block.elements as { text: string }[]) {
+      assert.doesNotMatch(text.replace(/<!date\^[^>]+>/g, ""), /<|>/);
+    }
+  }
 });
 
 test("receipts and refusals keep the desk's wording", () => {
