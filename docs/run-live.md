@@ -12,6 +12,10 @@ installs the Slack app, enters every secret and completes the model sign-in.
    App** → **From a manifest**, select the test workspace and paste
    [slack/manifest.json](../slack/manifest.json) as JSON. Install the app in that
    workspace. Keep the four bot scopes from the manifest. The two events are added in step 6.
+   Under **Basic Information → Display Information**, upload
+   [slack/icon/icon.png](../slack/icon/icon.png) as the app icon. The manifest sets the
+   name, descriptions and background colour, but Slack takes the icon only as an upload.
+   An app that already exists can take the same manifest under **App Manifest**.
 3. **Owner only — secrets.** Create the Git-ignored `.env.local` using
    [.env.example](../.env.example) as a reference. Set `SLACK_BOT_TOKEN` to the
    **Bot User OAuth Token** from **OAuth & Permissions** and

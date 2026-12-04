@@ -81,6 +81,17 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   assert.equal(manifest.features.app_home.messages_tab_read_only_enabled, false);
 });
 
+test("the Slack manifest carries Steve's identity within Slack's limits", () => {
+  const info = manifest.display_information;
+  assert.equal(info.name, "Steve");
+  // Slack: short description up to 140 characters, long description 175 to 4,000.
+  assert.ok(info.description.length > 0 && info.description.length <= 140, info.description);
+  assert.ok(info.long_description.length >= 175 && info.long_description.length <= 4000);
+  assert.match(info.background_color, /^#[0-9a-f]{6}$/i);
+  assert.match(info.description, /St\. Eve/);
+  assert.equal(manifest.features.bot_user.display_name, "Steve");
+});
+
 test("the environment example documents all runtime variables without values", () => {
   const required = new Set(["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET", "EVE_TELEMETRY_DISABLED"]);
   for (const path of ["agent", "standin", "scripts"].flatMap(filesUnder)) {

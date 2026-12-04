@@ -125,3 +125,10 @@ Made by the project owner unless marked as proposed.
 
 53. **The manifest carries no URLs.** Slack refused to create the app from `slack/manifest.json` ("We can't translate a manifest with errors"). The steward removed the top-level `$type`, both placeholder `request_url` fields and the `interactivity` block, and added `bot_user.always_online: true`. Scopes and events are unchanged. The owner sets the Request URL for **Event Subscriptions** and **Interactivity & Shortcuts** in Slack once the tunnel runs (`docs/run-live.md`, step 6). The manifest test now checks that no URL and no `$type` are present. **Not verified:** that Slack accepts this manifest. Only the owner can try it.
 54. **The manifest carries no event subscriptions.** Slack rejects `event_subscriptions` without a Request URL unless socket mode is on. So the manifest now holds only the app, the bot user and the four scopes. In step 6 the owner adds exactly `app_mention` and `message.im` with the real URL, and turns on interactivity. Architecture rule 7 is unchanged. The manifest test checks the scopes and that no event subscription is present. The events now live in `docs/run-live.md`.
+
+## 2026-12-04, Slack features build (map P01 to P18)
+
+The owner approved the build order in the "Steve in Slack" map. These records use the map's package numbers, written as "map P01" so they don't clash with the first build plan.
+
+55. **Map P01: identity.** The short description is "St. Eve, patron saint of cross-functional work. Brings you the decision; never makes it." (option A; the owner may still swap in option B, a one-line change). The long description explains what Steve does and ends with the St. Eve note. The background colour is `#14454c`. The icon is a gold halo over "eve" (`slack/icon/icon.svg`, rendered to a 1024-pixel `icon.png`); Slack takes icons only as an upload, so `docs/run-live.md` step 2 says where. The display name stays "Steve". No scope changes.
+
