@@ -132,7 +132,7 @@
     {
       "id": "c-101",
       "group": "g-brand",
-      "details": [{ "name": "Team", "value": "Customer care" }, { "name": "Need", "value": "Reply" }],
+      "details": [{ "name": "Route", "value": "Customer care" }, { "name": "Status", "value": "Choices ready" }],
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 40,
@@ -159,7 +159,7 @@
     {
       "id": "c-102",
       "group": "g-brand",
-      "details": [{ "name": "Team", "value": "Trust and safety" }, { "name": "Need", "value": "Holding reply" }],
+      "details": [{ "name": "Route", "value": "Trust and safety" }, { "name": "Status", "value": "Legal may be needed" }],
       "waiting_on": "p-reviewer",
       "priority": "urgent",
       "due_in_minutes": 15,
@@ -181,7 +181,7 @@
     {
       "id": "c-103",
       "group": "g-brand",
-      "details": [{ "name": "Team", "value": "Community" }, { "name": "Need", "value": "Thank-you" }],
+      "details": [{ "name": "Route", "value": "Community" }, { "name": "Status", "value": "Choices ready" }],
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 180,
@@ -203,7 +203,7 @@
     {
       "id": "c-201",
       "group": "g-personal",
-      "details": [{ "name": "Team", "value": "Events" }, { "name": "Need", "value": "Reply" }],
+      "details": [{ "name": "Route", "value": "Events" }, { "name": "Status", "value": "Awaiting review" }],
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 240,
@@ -225,7 +225,7 @@
     {
       "id": "c-301",
       "group": "g-second",
-      "details": [{ "name": "Team", "value": "Social" }, { "name": "Need", "value": "Follow-up" }],
+      "details": [{ "name": "Route", "value": "Social" }, { "name": "Status", "value": "Second approval" }],
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 300,

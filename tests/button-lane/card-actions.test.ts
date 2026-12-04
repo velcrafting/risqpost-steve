@@ -160,7 +160,7 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.equal(calls[0].body.mrkdwn, "false");
   // A one-choice card is Slack's native card: the item quoted, then the desk's details and the choice.
   assert.ok(sectionLines(calls[0].body).includes("> Five years with Cedarline and the support team is still the best.\n— _A customer_"));
-  assert.ok(sectionLines(calls[0].body).includes("Team: Community · Need: Thank-you\n1. Thank you for five years. We will pass this on to the team."));
+  assert.ok(sectionLines(calls[0].body).includes("Route: Community · Status: Choices ready\n1. Thank you for five years. We will pass this on to the team."));
   // Why it matters moved into the ⋯ menu, and shows only to the person who asks.
   assert.ok(!sectionLines(calls[0].body).includes("Praise from a long-time customer. A short thank-you is usual."));
   assert.equal(await chooseMore(channel, calls[0].body, "why"), 200);
