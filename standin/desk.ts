@@ -25,7 +25,7 @@ export type Fixture = {
   people: FixturePerson[];
   checks: Check[];
   groups: Group[];
-  cards: (Pick<Card, "id" | "title" | "priority" | "item" | "why" | "choices"> & {
+  cards: (Pick<Card, "id" | "title" | "priority" | "item" | "why" | "choices" | "details"> & {
     group: string;
     waiting_on: string;
     due_in_minutes: number;
@@ -101,6 +101,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now) {
         id: card.id,
         title: card.title,
         group: group.label,
+        ...(card.details?.length && { details: card.details.map(({ name, value }) => ({ name, value })) }),
         priority: card.priority,
         version: "1",
         due_at: new Date(startedAt + card.due_in_minutes * 60_000).toISOString(),

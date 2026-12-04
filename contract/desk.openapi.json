@@ -651,6 +651,27 @@
             "type": "string",
             "description": "What the card belongs to, in the desk's own words. For risqpost, the account."
           },
+          "details": {
+            "type": "array",
+            "description": "More facts about the card, in the desk's own words, such as the team that owns it. Steve shows the first four as given, in this order, and adds none.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What the fact is, such as Team."
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "priority": {
             "type": "string",
             "enum": [
@@ -695,6 +716,27 @@
           },
           "group": {
             "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "description": "More facts about the card, in the desk's own words, such as the team that owns it. Steve shows the first four as given, in this order, and adds none.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What the fact is, such as Team."
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "priority": {
             "type": "string",

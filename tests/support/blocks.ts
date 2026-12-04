@@ -4,6 +4,7 @@ type Element = { type: string; text?: unknown; elements?: Element[]; [field: str
 
 function richText(element: Element): string {
   if (element.type === "text") return String(element.text ?? "");
+  if (element.type === "date") return `<date ${element.timestamp}|${element.fallback}>`;
   if (element.type === "rich_text_list") {
     return (element.elements ?? []).map((item, index) =>
       (element.style === "ordered" ? `${index + 1}. ` : "• ") + richText(item)).join("\n");
@@ -11,7 +12,14 @@ function richText(element: Element): string {
   return (element.elements ?? []).map(richText).join("");
 }
 
-/** One string per block that shows text: sections, context lines and rich text. */
+function cell(value: Element): string {
+  return value.type === "raw_text" ? String(value.text ?? "") : (value.elements ?? []).map(richText).join("\n");
+}
+
+/**
+ * One string per block that shows text: sections, context lines and rich text.
+ * A native card gives one line per part; a table one line per row, cells joined with " | ".
+ */
 export function blockLines(blocks: Block[] | undefined): string[] {
   return (blocks ?? []).flatMap(block => {
     if (block.type === "section" || block.type === "header") return [(block.text as { text: string }).text];
@@ -19,6 +27,11 @@ export function blockLines(blocks: Block[] | undefined): string[] {
       return [(block.elements as { text?: string }[]).map(element => element.text ?? "").join(" ")];
     }
     if (block.type === "rich_text") return [(block.elements as Element[]).map(richText).join("\n")];
+    if (block.type === "card") {
+      return (["title", "subtitle", "body", "subtext"] as const).flatMap(part =>
+        block[part] ? [(block[part] as { text: string }).text] : []);
+    }
+    if (block.type === "table") return (block.rows as Element[][]).map(row => row.map(cell).join(" | "));
     return [];
   });
 }
@@ -30,10 +43,12 @@ export type Control = {
   style?: string;
   text?: { text: string };
   confirm?: unknown;
+  url?: string;
   options?: { text: { text: string }; value: string; url?: string }[];
 };
 
 /** Every interactive element, in order. */
 export function blockControls(blocks: Block[] | undefined): Control[] {
-  return (blocks ?? []).flatMap(block => block.type === "actions" ? block.elements as Control[] : []);
+  return (blocks ?? []).flatMap(block =>
+    block.type === "actions" ? block.elements as Control[] : block.type === "card" ? block.actions as Control[] ?? [] : []);
 }

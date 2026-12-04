@@ -52,6 +52,7 @@
     {
       "id": "i-101",
       "group": "g-small",
+      "details": [{ "name": "Team", "value": "Shipping" }, { "name": "Cost type", "value": "Supplies" }],
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 35,
@@ -69,6 +70,7 @@
     {
       "id": "i-102",
       "group": "g-small",
+      "details": [{ "name": "Team", "value": "Quality" }, { "name": "Cost type", "value": "Service" }],
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 70,
@@ -86,6 +88,7 @@
     {
       "id": "i-103",
       "group": "g-large",
+      "details": [{ "name": "Team", "value": "Facilities" }, { "name": "Cost type", "value": "Repair" }],
       "waiting_on": "p-clerk",
       "priority": "urgent",
       "due_in_minutes": 12,
@@ -103,6 +106,7 @@
     {
       "id": "i-104",
       "group": "g-large",
+      "details": [{ "name": "Team", "value": "Warehouse" }, { "name": "Cost type", "value": "Equipment" }],
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 45,
@@ -120,6 +124,7 @@
     {
       "id": "i-105",
       "group": "g-large",
+      "details": [{ "name": "Team", "value": "Workshop" }, { "name": "Cost type", "value": "Equipment" }],
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 120,

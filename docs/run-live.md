@@ -113,8 +113,10 @@ node --env-file=.env.local scripts/digest-now.mjs
 1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with
    three waiting, one urgent, and a deadline near 15 minutes if you just
    started the stand-in.
-2. **Approve a draft.** Open the customer thank-you (`c-103`) from the digest,
-   read the item, reason and draft, then click **Approve choice 1**. The card
+2. **Approve a draft.** Open the customer thank-you (`c-103`) with its
+   **Open N** button under the digest table. It shows as Slack's native card.
+   Read the item and draft, use **More → Why it matters** for the reason,
+   then click **Approve 1** and confirm. The card
    goes to the approver. Switch to `p-approver`, send a fresh digest, open the
    card and approve the proposed choice.
 3. **Edit with a check.** Switch to `p-reviewer`. Open the shipping complaint
@@ -126,7 +128,7 @@ node --env-file=.env.local scripts/digest-now.mjs
    `p-approver`. Switch to that role, send a fresh digest and open the card
    for beat 5.
 4. **Escalate and resume.** Switch to `p-reviewer`. Open the data-leak claim
-   (`c-102`) and select **Needs a legal view**. Restart only `eve dev` with the
+   (`c-102`), choose **More → Escalate…** and pick **Needs a legal view**. Restart only `eve dev` with the
    same command from step 5 above. Switch to `p-legal`, send a fresh digest,
    open the card and approve the holding choice. The group still needs second
    approval. Switch to `p-approver`, send a fresh digest and approve it there.
