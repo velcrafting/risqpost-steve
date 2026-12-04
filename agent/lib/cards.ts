@@ -353,7 +353,8 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
       const number = index + 1;
       row.push({
         type: "button",
-        action_id: CARD_ACTIONS.decide,
+        // Slack refuses two elements with one action ID in a block: "steve.card.decide.2".
+        action_id: number === 1 ? CARD_ACTIONS.decide : `${CARD_ACTIONS.decide}.${number}`,
         text: plain(`Approve ${number}`),
         value: encodeCardRef({ ...ref, choiceId: choice.id }),
         ...(index === 0 && { style: "primary" }),

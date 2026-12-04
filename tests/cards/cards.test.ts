@@ -121,7 +121,7 @@ test("calm card: bold title, one status line, quoted item, numbered choices, one
   const row = blockControls(message.blocks);
   assert.deepEqual(row.map(control => [control.type, control.action_id, control.text?.text]), [
     ["button", CARD_ACTIONS.decide, "Approve 1"],
-    ["button", CARD_ACTIONS.decide, "Approve 2"],
+    ["button", CARD_ACTIONS.decide + ".2", "Approve 2"],
     ["button", CARD_ACTIONS.edit, "Edit"],
     ["overflow", CARD_ACTIONS.more, undefined],
   ]);
@@ -192,7 +192,7 @@ test("only allowed controls show on waiting cards and no controls show on termin
   const decideOnly = drawCard({ ...card, allowed: ["decide"] }, now);
   const decideRow = blockControls(decideOnly.blocks);
   assert.deepEqual(decideRow.map(control => control.action_id),
-    [CARD_ACTIONS.decide, CARD_ACTIONS.decide, CARD_ACTIONS.more]);
+    [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.more]);
   assert.deepEqual(decideRow[2].options!.map(option => option.text.text), ["Why it matters"]);
 
   const waiting = drawCard({ ...card, allowed: [] }, now);
@@ -309,6 +309,13 @@ test("a card with one choice that fits uses Slack's native card: More, Edit and 
   assert.ok(buttons[2].confirm, "Approve asks once before it files");
   assert.deepEqual(decodeCardRef(buttons[2].value), { cardId: "c-1", version: "2", choiceId: "a" });
   assert.equal(drawn.fallbackText, "Check the quote\nUrgent · Due 2 Dec, 14:00 UTC");
+});
+
+test("every control in a card's button row has its own action ID, as Slack requires", () => {
+  for (const drawn of [drawCard(card, now), drawCard(single, now), drawMoreMenu(single, "1.2")]) {
+    const ids = blockControls(drawn.blocks).map(control => control.action_id);
+    assert.equal(new Set(ids).size, ids.length, ids.join(", "));
+  }
 });
 
 test("a card that doesn't fit the native card keeps the rich-text layout", () => {
