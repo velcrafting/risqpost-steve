@@ -334,3 +334,27 @@ test("More opens a private menu of the card's other actions, each naming the car
   const limited = blockControls(drawMoreMenu({ ...single, allowed: ["hold"], item: { ...single.item, link: null } }, "1.2").blocks);
   assert.deepEqual(limited.map(button => button.text?.text), ["Why it matters", "Hold"]);
 });
+
+test("the desk's details become digest columns, by name, in the order first seen, three at most", () => {
+  const withDetails: CardSummary[] = [
+    { ...summaries[0], details: [{ name: "Team", value: "Bench" }, { name: "Need", value: "Quote" }] },
+    { ...summaries[1], details: [{ name: "Need", value: "Delivery" }, { name: "Site", value: "North" }, { name: "Shift", value: "Late" }] },
+    summaries[2],
+  ];
+  const rows = lines(drawDigest(digest, withDetails, now)).slice(2);
+  assert.equal(rows[0], "# | Decision | Due, in your local time | Group | Team | Need | Site");
+  assert.match(rows[1], /\| Workshop \| Bench \| Quote \| —$/);
+  assert.match(rows[2], /\| Supplies \| — \| Delivery \| North$/);
+  assert.match(rows[3], /\| Tools \| — \| — \| —$/);
+  // No details, no extra columns.
+  assert.equal(lines(drawDigest(digest, summaries, now))[2], "# | Decision | Due, in your local time | Group");
+});
+
+test("a card shows the desk's details in its quiet line, escaped, before the choice", () => {
+  const details = [{ name: "Team", value: "<Bench> & Co" }, { name: "Need", value: "Quote" }];
+  assert.equal(blockLines(drawCard({ ...single, details }, now).blocks)[3],
+    "Team: &lt;Bench&gt; &amp; Co · Need: Quote\n1. Accept the *estimate*.");
+  assert.equal(blockLines(drawCard({ ...card, details }, now).blocks)[3], "Team: &lt;Bench&gt; &amp; Co · Need: Quote");
+  const long = drawCard({ ...card, details, item: { text: "x".repeat(200) } }, now);
+  assert.equal(blockLines(long.blocks)[2], "Team: &lt;Bench&gt; &amp; Co · Need: Quote");
+});

@@ -16,6 +16,10 @@ export type CardSummary = {
   "id": string;
   "title": string;
   "group": string;
+  "details"?: Array<{
+    "name": string;
+    "value": string;
+  }>;
   "priority": "urgent" | "normal";
   "due_at"?: string | null;
   "version": string;
@@ -25,6 +29,10 @@ export type Card = {
   "id": string;
   "title": string;
   "group": string;
+  "details"?: Array<{
+    "name": string;
+    "value": string;
+  }>;
   "priority": "urgent" | "normal";
   "due_at"?: string | null;
   "version": string;

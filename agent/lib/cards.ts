@@ -55,6 +55,16 @@ function cut(text: string, max: number) {
   return text.length <= max ? text : text.slice(0, max - 1) + "…";
 }
 
+/** The desk's extra facts for a card, the first four, as given. */
+function detailsOf(card: Pick<CardSummary, "details">) {
+  return (card.details ?? []).slice(0, 4).filter(({ name, value }) => name.trim() && value.trim());
+}
+
+/** "Team: Support · Need: Reply", escaped for mrkdwn. */
+function detailLine(card: Pick<CardSummary, "details">) {
+  return detailsOf(card).map(({ name, value }) => `${escapeSlack(name.trim())}: ${escapeSlack(value.trim())}`).join(" · ");
+}
+
 export function timeLeft(dueAt: string, now: Date): string {
   const delta = Date.parse(dueAt) - now.getTime();
   if (delta === 0) return "due now";
@@ -138,8 +148,17 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Dra
   // local-time date element. Open buttons sit under the table, by row number.
   const shown = ordered.slice(0, 10);
   const groups = shown.some(card => card.group.trim());
-  const rows: unknown[][] = [[rawCell("#"), rawCell("Decision"), rawCell("Due, in your local time"), ...(groups ? [rawCell("Group")] : [])]];
-  for (const [index, { title, group, priority, due_at }] of shown.entries()) {
+  // One column per fact the desk sends, by name, in the order first seen; three at most.
+  const names: string[] = [];
+  for (const card of shown) {
+    for (const { name } of detailsOf(card)) if (!names.includes(name.trim()) && names.length < 3) names.push(name.trim());
+  }
+  const rows: unknown[][] = [[
+    rawCell("#"), rawCell("Decision"), rawCell("Due, in your local time"),
+    ...(groups ? [rawCell("Group")] : []), ...names.map(name => rawCell(cut(literal(name), 40))),
+  ]];
+  for (const [index, { title, group, priority, due_at, details }] of shown.entries()) {
+    const facts = detailsOf({ details });
     const name = cut(title.trim() ? title : "Decision", 150);
     rows.push([
       rawCell(String(index + 1)),
@@ -148,11 +167,15 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Dra
       ] }),
       dueCell(due_at, now),
       ...(groups ? [rawCell(cut(literal(group), 60))] : []),
+      ...names.map(name => rawCell(cut(literal(facts.find(fact => fact.name.trim() === name)?.value.trim() ?? "—"), 80))),
     ]);
   }
   blocks.push({
     type: "table",
-    column_settings: [{ align: "right" }, { is_wrapped: true }, { is_wrapped: true }, ...(groups ? [{ is_wrapped: true }] : [])],
+    column_settings: [
+      { align: "right" }, { is_wrapped: true }, { is_wrapped: true },
+      ...(groups ? [{ is_wrapped: true }] : []), ...names.map(() => ({ is_wrapped: true })),
+    ],
     rows,
   });
   blocks.push({ type: "actions", elements: shown.map(({ id, version }, index) => ({
@@ -351,12 +374,14 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
   const title = card.title.trim() ? card.title : "Decision";
   const fallbackText = `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`;
   const waiting = card.allowed.length ? [] : ["Waiting on someone else."];
-  const history = card.history_note ? [escapeSlack(card.history_note)] : [];
+  const facts = detailLine(card) ? [detailLine(card)] : [];
+  const note = card.history_note ? [escapeSlack(card.history_note)] : [];
+  const history = [...facts, ...note];
   const buttons = cardButtons(card);
 
   if (card.choices.length <= 1) {
     const choice = card.choices.map(only => `1. ${escapeSlack(only.text)}`);
-    const native = nativeCardBlock(card, now, [...choice, ...history, ...waiting], buttons);
+    const native = nativeCardBlock(card, now, [...facts, ...choice, ...note, ...waiting], buttons);
     if (native) return { blocks: [native], fallbackText };
   }
 
@@ -366,7 +391,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
   else {
     blocks.push(richText({ type: "rich_text_section", elements: [textRun(title, { bold: true })] }));
     blocks.push(context(statusLine(card.priority, card.due_at, now)));
-    if (card.history_note) blocks.push(context(escapeSlack(card.history_note)));
+    for (const line of history) blocks.push(context(line));
     const quote = [textRun(card.item.text)];
     if (card.item.author) quote.push(textRun(`\n— ${card.item.author}`, { italic: true }));
     blocks.push(richText({ type: "rich_text_quote", elements: quote }));

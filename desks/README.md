@@ -22,6 +22,7 @@ fixture at a time.
 | `cards[].id`, `group`, `waiting_on` | Card identifier, group ID and initial assignee's person ID. |
 | `cards[].priority`, `due_in_minutes` | `urgent` or `normal`, and minutes from stand-in startup to the deadline. |
 | `cards[].title`, `item`, `why` | Title, source item and why a decision is needed. The item has `text` and optional `author`, `at` and `link`. |
+| `cards[].details` | Optional list of `name` and `value` pairs the desk shows with the card, such as the team that owns it. Steve shows the first four, in order. |
 | `cards[].choices` | Drafts with an `id`, `text` and optional `label`. Choice IDs are unique within a card. |
 
 ## Add a desk
