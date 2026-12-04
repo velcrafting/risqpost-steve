@@ -50,7 +50,8 @@ export default defineChannel({
           return Response.json(await handleEditSubmission(payload, { waitUntil }));
         }
         // Everything else is eve's: the same bytes and signature, to eve's own Slack route.
-        const forwarded = await fetch(new URL(SLACK_ROUTE, request.url), {
+        // Behind a proxy or tunnel the request names the public host; STEVE_FORWARD_ORIGIN keeps the hop local.
+      const forwarded = await fetch(new URL(SLACK_ROUTE, process.env.STEVE_FORWARD_ORIGIN || request.url), {
           method: "POST",
           headers: {
             "content-type": request.headers.get("content-type") ?? "application/x-www-form-urlencoded",

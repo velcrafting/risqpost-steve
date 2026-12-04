@@ -90,7 +90,9 @@ installs the Slack app, enters every secret and completes the model sign-in.
    (it is not a secret). When the manifest adds a scope, Slack asks you to reinstall the app.
    For Steve's own Edit form, set the **Interactivity** Request URL to
    `https://<tunnel-host>/eve/v1/slack-forms` instead, set `STEVE_EDIT_FORM=1` in `.env.local`
-   and restart eve. That route passes every other click on to `/eve/v1/slack`. The **What's waiting** shortcut
+   and restart eve. That route passes every other click on to `/eve/v1/slack`. Behind a local
+   proxy, set `STEVE_FORWARD_ORIGIN=http://127.0.0.1:2000` so that hop stays on your machine,
+   and let the proxy pass `/eve/v1/slack-forms` as it passes `/eve/v1/slack`. The **What's waiting** shortcut
    (the ⚡ or + menu in the message box) opens your queue in a private window.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
