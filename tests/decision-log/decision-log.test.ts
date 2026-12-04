@@ -24,7 +24,7 @@ test("/steve log makes a read-only canvas of recent decisions and shares it only
   const create = steve.calls.find(call => call.method === "canvases.create")!;
   const { type, markdown } = argument(create.body.document_content);
   assert.equal(type, "markdown");
-  assert.match(markdown, new RegExp(`\\*\\*${card.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\*\\* · Held by `));
+  assert.match(markdown, new RegExp(`\\*\\*${card.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\*\\* · Held: `));
   assert.match(markdown, /^## \d{4}-\d{2}-\d{2}$/m);
   // Cards the asker never touched stay out.
   for (const text of cardStrings().filter(text => text !== card.title)) assert.ok(!markdown.includes(text), text);
@@ -50,7 +50,7 @@ test("/steve log with nothing decided makes no canvas", async t => {
 test("the log shows typed text as text and groups by day, newest first", () => {
   const person = { id: "p-x", display_name: "Ana *Bold*" };
   const receipt = (at: string, summary: string): Receipt => ({
-    id: at, card_id: "c-9", action: "decide", outcome: "done", actor: person, at, summary,
+    id: at, card_id: "c-9", action: "decide", outcome: "done", actor: person, at, summary, next: person,
   });
   const markdown = drawDecisionLog(
     [receipt("2026-12-01T09:00:00Z", "first"), receipt("2026-12-03T10:30:00Z", "# not a heading <!here>")],
@@ -59,5 +59,5 @@ test("the log shows typed text as text and groups by day, newest first", () => {
   );
   const lines = markdown.split("\n");
   assert.ok(lines.indexOf("## 2026-12-03") < lines.indexOf("## 2026-12-01"));
-  assert.ok(lines.includes("- 10:30 UTC · **Refund\\_policy** · Decided by Ana \\*Bold\\*: \\# not a heading \\<!here\\>"));
+  assert.ok(lines.includes("- 10:30 UTC · **Refund\\_policy** · Decided → Ana \\*Bold\\*: \\# not a heading \\<!here\\>"));
 });

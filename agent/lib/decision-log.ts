@@ -40,10 +40,8 @@ export function drawDecisionLog(receipts: Receipt[], titles: Map<string, string>
     for (const receipt of list) {
       const title = titles.get(receipt.card_id) ?? receipt.card_id;
       const next = receipt.next ? ` → ${escapeMarkdown(receipt.next.display_name)}` : "";
-      lines.push(
-        `- ${receipt.at.slice(11, 16)} UTC · **${escapeMarkdown(title)}** · ${ACTIONS[receipt.outcome]} by `
-          + `${escapeMarkdown(receipt.actor.display_name)}${next}: ${escapeMarkdown(receipt.summary)}`,
-      );
+      // The desk's summary already says who did what; Steve adds the card and who has it next.
+      lines.push(`- ${receipt.at.slice(11, 16)} UTC · **${escapeMarkdown(title)}** · ${ACTIONS[receipt.outcome]}${next}: ${escapeMarkdown(receipt.summary)}`);
     }
   }
   return lines.join("\n");

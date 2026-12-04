@@ -97,7 +97,8 @@ installs the Slack app, enters every secret and completes the model sign-in.
    `/steve log` makes a canvas of the last 7 days of decisions you can see, shared only with you.
    For link previews, set `STANDIN_PUBLIC_URL=https://<tunnel-host>` in `.env.local`, let the proxy pass
    `GET /desk/cards/*` to the stand-in at `127.0.0.1:8787`, restart the stand-in, then in **App Manifest**
-   add `"unfurl_domains": ["<tunnel-host>"]` under `features` and `link_shared` to the bot events. Paste a
+   add `"unfurl_domains": ["<tunnel-host>"]` under `features` and `link_shared` to the bot events, save and
+   reinstall the app (Slack sends no link events for a new domain until then). Paste a
    card's link (`https://<tunnel-host>/desk/cards/c-101`) in your DM with Steve to see the preview.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)

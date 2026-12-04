@@ -74,7 +74,9 @@ async function ownDm(ctx: SlackInboundEventContext, userId: string): Promise<str
 /** `link_shared`: unfurl each card link the sharer can see. Other links are left alone. */
 export async function handleLinkShared(ctx: SlackInboundEventContext): Promise<boolean> {
   const event = ctx.envelope.event as unknown as LinkShared;
-  if (event.type !== "link_shared" || typeof event.user !== "string" || !event.links?.length) return false;
+  if (event.type !== "link_shared") return false;
+  console.info("Link shared", { source: event.source ?? "unknown", channel: event.channel?.[0] ?? "-", links: event.links?.length ?? 0 });
+  if (typeof event.user !== "string" || !event.links?.length) return true;
   let actor: string;
   try {
     actor = actorFromSlack(ctx.envelope.team_id, event.user);

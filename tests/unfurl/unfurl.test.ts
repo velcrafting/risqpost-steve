@@ -42,6 +42,16 @@ test("anywhere else, the preview names no card detail, and other links get none"
   assert.ok(!JSON.stringify(unfurlsOf(steve.calls)[1].unfurls).includes(fixture.cards[0].title));
 });
 
+test("while the link is still in the message box, the preview names no card detail", async t => {
+  const steve = await startSteve(t, { publicUrl });
+  // Slack sends this before the message exists: channel COMPOSER and an unfurl id.
+  await steve.event({ ...shared("COMPOSER", [link("c-101")]), source: "composer", unfurl_id: "U0DRAFT", message_ts: "U0DRAFT.0" });
+  const call = steve.calls.find(call => call.method === "chat.unfurl")!;
+  assert.equal(call.body.unfurl_id, "U0DRAFT");
+  assert.equal(call.body.source, "composer");
+  assert.ok(!JSON.stringify(call.body).includes(fixture.cards.find(card => card.id === "c-101")!.title));
+});
+
 test("a link to a card the sharer can't see, or from someone unknown, is not unfurled", async t => {
   const steve = await startSteve(t, { publicUrl });
   await steve.event(shared("DUREVIEW", [link("c-201")]));
