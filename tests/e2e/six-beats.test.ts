@@ -7,7 +7,7 @@ import socialFixture from "../../desks/risqpost/fixtures/desk.json" with { type:
 import billingFixture from "../../desks/invoices/fixtures/desk.json" with { type: "json" };
 import type { Fixture } from "../../standin/desk.ts";
 import { createStandin } from "../../standin/server.ts";
-import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
+import { createFakeSlack, type SlackControl, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
 import { blockLines } from "../support/blocks.ts";
 
@@ -115,9 +115,17 @@ function sections({ body }: Message) {
   return blockLines(body.blocks);
 }
 
+/** Controls in actions rows and beside sections (accessories). */
+function interactive(body: SlackMessageCall): SlackControl[] {
+  return body.blocks?.flatMap(block => [
+    ...(block.type === "actions" ? block.elements ?? [] : []),
+    ...(block.accessory ? [block.accessory as SlackControl] : []),
+  ]) ?? [];
+}
+
 function control(message: Message, kind: keyof typeof CARD_ACTIONS, fields: Record<string, string>) {
   const actionId = CARD_ACTIONS[kind];
-  for (const action of message.body.blocks?.flatMap(block => block.elements ?? []) ?? []) {
+  for (const action of interactive(message.body)) {
     if (action.action_id !== actionId) continue;
     const values = action.options?.map(option => option.value) ?? [action.value];
     for (const value of values) {
@@ -191,7 +199,8 @@ for (const scenario of scenarios) {
     const messages = h.messagesSince(0, first);
     assert.equal(messages.length, 1);
     const [digest] = messages;
-    assert.equal(digest.body.text, "3 waiting for you\n1 urgent\nThe oldest has " + minutes + " minutes left");
+    const oldest = new Date(now.getTime() + minutes * 60_000).toISOString().slice(11, 16);
+    assert.equal(digest.body.text, "3 waiting for you\n1 urgent\nThe oldest is due 2 Dec, " + oldest + " UTC");
 
     // 2. Open and approve the fixture's drafted choice through the controls Slack received.
     const choiceMessage = await open(digest, choice, first, "1");
@@ -246,8 +255,7 @@ for (const scenario of scenarios) {
 
     // 4. Send the selected reason, then open the reassigned card with a fresh channel.
     const escalationMessage = await open(digest, escalation, first, "1");
-    const menu = escalationMessage.body.blocks?.flatMap(block => block.elements ?? [])
-      .find(element => element.action_id === CARD_ACTIONS.more);
+    const menu = interactive(escalationMessage.body).find(element => element.action_id === CARD_ACTIONS.more);
     const escalateOption = encodeMoreRef({ cardId: escalation, version: "1", action: "escalate" });
     assert.ok(menu?.options?.some(option => option.value === escalateOption));
     const pickerStart = h.calls.length;
@@ -293,7 +301,7 @@ for (const scenario of scenarios) {
       const [ownerDigest] = h.messagesSince(0, edit.owner);
       assert.ok(ownerDigest);
       const hidden = control(ownerDigest, "open", { cardId: edit.restrictedCard, version: "1" });
-      assert.equal(ownerDigest.body.blocks?.flatMap(block => block.elements ?? []).length, 2);
+      assert.equal(interactive(ownerDigest.body).length, 2);
       before = h.calls.length;
       assert.equal(await click({ ...hidden, userId: first }), 200);
       assert.deepEqual(h.calls.slice(before).map(({ method, body }) => [method, body.ts, body.user, body.text]), [

@@ -93,35 +93,92 @@ function statusFallback(priority: DeskCard["priority"], dueAt: string | null | u
   return parts.join(" · ");
 }
 
+/**
+ * The digest: "N waiting for you", one summary line, then each card, urgent
+ * first, with Open beside it. Deadlines are in the reader's local time.
+ */
 export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Drawn {
   const title = `${digest.waiting} waiting for you`;
-  const summary: string[] = [];
-  if (digest.urgent > 0) summary.push(`${digest.urgent} urgent`);
+  const ordered = cards.toSorted((a, b) => Number(b.priority === "urgent") - Number(a.priority === "urgent"));
 
   let oldestDueAt: string | undefined;
   for (const { due_at } of cards) {
-    if (due_at && (!oldestDueAt || Date.parse(due_at) < Date.parse(oldestDueAt))) {
-      oldestDueAt = due_at;
-    }
+    if (due_at && (!oldestDueAt || Date.parse(due_at) < Date.parse(oldestDueAt))) oldestDueAt = due_at;
   }
-  const dueAt = oldestDueAt ?? digest.oldest_due_at;
+  const dueAt = oldestDueAt ?? digest.oldest_due_at ?? undefined;
+  const summary: string[] = [];
+  const fallback: string[] = [title];
+  if (digest.urgent > 0) {
+    summary.push(`🔴 ${digest.urgent} urgent`);
+    fallback.push(`${digest.urgent} urgent`);
+  }
   if (dueAt) {
-    const verb = Date.parse(dueAt) > now.getTime() ? "has" : "is";
-    summary.push(`The oldest ${verb} ${deadline(dueAt, now)}`);
+    const future = Date.parse(dueAt) > now.getTime();
+    summary.push(`The oldest ${future ? "is due" : "was due"} ${localTime(dueAt)}`);
+    fallback.push(`The oldest ${future ? "is due" : "was due"} ${utcTime(dueAt)}`);
   }
 
-  const blocks: SlackBlock[] = [section(title), ...summary.map(section)];
-  for (const { id, version, title, group, due_at } of cards.slice(0, 10)) {
+  const blocks: SlackBlock[] = [{ type: "section", text: { type: "mrkdwn", text: `*${title}*` } }];
+  if (summary.length) blocks.push(context(summary.join(" · ")));
+  blocks.push({ type: "divider" });
+  for (const { id, version, title, group, priority, due_at } of ordered.slice(0, 10)) {
     blocks.push(
-      section(`${escapeSlack(title)}\n${escapeSlack(group)} · ${due_at ? deadline(due_at, now) : "No deadline"}`),
-      { type: "actions", elements: [{
-        type: "button", action_id: CARD_ACTIONS.open, text: plain("Open"),
-        value: encodeCardRef({ cardId: id, version }),
-      }] },
+      {
+        type: "section",
+        text: { type: "plain_text", text: literal(title.trim() ? title : "Decision"), emoji: false },
+        accessory: {
+          type: "button", action_id: CARD_ACTIONS.open, text: plain("Open"),
+          value: encodeCardRef({ cardId: id, version }),
+        },
+      },
+      context([statusLine(priority, due_at, now), ...(group.trim() ? [escapeSlack(group)] : [])].join(" · ")),
     );
   }
-  if (cards.length > 10) blocks.push(section(`${cards.length - 10} more`));
-  return { blocks, fallbackText: [title, ...summary].join("\n") };
+  if (cards.length > 10) blocks.push(context(`${cards.length - 10} more`));
+  return { blocks, fallbackText: fallback.join("\n") };
+}
+
+/** How a settled card reads for the person who settled it. */
+export function settledLine(receipt: Receipt, choiceNumber?: number): string {
+  const next = receipt.next ? ` · now with ${receipt.next.display_name}` : "";
+  const approved = `Approved${choiceNumber ? " " + choiceNumber : ""} by you`;
+  switch (receipt.outcome) {
+    case "done": return `✅ ${approved}`;
+    case "awaiting_approval": return `📨 ${approved} · sent for a second approval${next}`;
+    case "held": return "⏸️ Held by you";
+    case "skipped": return "⏭️ Skipped by you";
+    case "escalated": return `↗️ Escalated by you${next}`;
+  }
+}
+
+/**
+ * A settled card shrinks to one line and a View receipt button. With no
+ * receipt (a card opened after it was settled) the line says the state.
+ */
+export function drawSettled(card: Pick<DeskCard, "id" | "version" | "title" | "state">, line?: string): Drawn {
+  const title = card.title.trim() ? card.title : "Decision";
+  const status = line ?? (card.state === "held" ? "⏸️ Held" : card.state === "done" ? "✅ Done" : "📨 With someone else");
+  const text = `${status} · ${literal(title)}`;
+  return {
+    blocks: [{
+      type: "section",
+      text: { type: "plain_text", text: cut(text, 3000), emoji: true },
+      accessory: {
+        type: "button", action_id: CARD_ACTIONS.receipt, text: plain("View receipt"),
+        value: encodeCardRef({ cardId: card.id, version: card.version }),
+      },
+    }],
+    fallbackText: escapeSlack(text),
+  };
+}
+
+/** The card's record, one line per action, shown only to the person who asked. */
+export function drawActivity(receipts: Receipt[]): Drawn {
+  const lines = receipts.length ? receipts.map(receipt => receipt.summary) : ["Nothing recorded yet."];
+  return {
+    blocks: [richText({ type: "rich_text_section", elements: [textRun("Receipt\n", { bold: true }), textRun(lines.join("\n"))] })],
+    fallbackText: escapeSlack(lines.join("\n")),
+  };
 }
 
 const moreLabels: Record<MoreAction, string> = {
@@ -137,6 +194,7 @@ const moreLabels: Record<MoreAction, string> = {
  * numbered choices and one row of buttons. Everything else is in the ⋯ menu.
  */
 export function drawCard(card: DeskCard, now: Date): Drawn {
+  if (card.state === "done" || card.state === "held") return drawSettled(card);
   const blocks: SlackBlock[] = [];
   const title = card.title.trim() ? card.title : "Decision";
   blocks.push(richText({ type: "rich_text_section", elements: [textRun(title, { bold: true })] }));
@@ -154,8 +212,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
     }));
   }
 
-  const settled = card.state === "done" || card.state === "held";
-  const allowed = settled ? [] : card.allowed;
+  const allowed = card.allowed;
   const ref = { cardId: card.id, version: card.version };
   const row: unknown[] = [];
   if (allowed.includes("decide")) {
@@ -180,7 +237,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
     row.push({ type: "button", action_id: CARD_ACTIONS.edit, text: plain("Edit"), value: encodeCardRef(ref) });
   }
 
-  if (!settled) {
+  {
     const more: MoreAction[] = ["why"];
     const link = card.item.link && /^https:\/\//.test(card.item.link) ? card.item.link : undefined;
     if (link) more.push("original");
@@ -198,7 +255,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
     });
   }
   if (row.length) blocks.push({ type: "actions", elements: row });
-  if (!settled && !allowed.length) blocks.push(context("Waiting on someone else."));
+  if (!allowed.length) blocks.push(context("Waiting on someone else."));
 
   return {
     blocks,

@@ -9,6 +9,7 @@ export function signSlackAction(signingSecret: string, {
   actionId,
   value,
   selectedOptionValue,
+  label,
 }: {
   teamId?: string;
   userId?: string;
@@ -18,6 +19,8 @@ export function signSlackAction(signingSecret: string, {
   actionId: string;
   value?: string;
   selectedOptionValue?: string;
+  /** The button's text, as Slack sends it. */
+  label?: string;
 }) {
   const payload = {
     type: "block_actions",
@@ -30,6 +33,7 @@ export function signSlackAction(signingSecret: string, {
       type: selectedOptionValue === undefined ? "button" : "static_select",
       action_id: actionId,
       value,
+      ...(label !== undefined && { text: { type: "plain_text", text: label } }),
       selected_option: selectedOptionValue === undefined ? undefined : { value: selectedOptionValue },
     }],
   };

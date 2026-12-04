@@ -4,7 +4,9 @@
  */
 import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { drawCard, drawEscalationPicker, drawReceipt, drawRefusal, drawWhy } from "./cards.ts";
+import {
+  drawActivity, drawCard, drawEscalationPicker, drawReceipt, drawRefusal, drawSettled, drawWhy, settledLine,
+} from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
 import { sendCard, sendPrivately, sendInThread, updateMessage } from "./slack-post.ts";
@@ -22,6 +24,8 @@ export const CARD_ACTIONS = {
   escalate: "steve.card.escalate",
   /** The ⋯ menu: why it matters, view original, hold, skip, escalate. */
   more: "steve.card.more",
+  /** On a settled card: show the card's record privately. */
+  receipt: "steve.card.receipt",
 } as const;
 
 /** What an option in the ⋯ menu does. */
@@ -170,6 +174,19 @@ export async function handleCardAction(
     return true;
   }
 
+  if (kind === "receipt") {
+    try {
+      const { receipts } = await desk.listActivity(actor, cardId);
+      await sendPrivately(slack, userId, drawActivity(receipts));
+      logOutcome("receipt_shown");
+    } catch (error) {
+      const notFound = error instanceof DeskProblem && error.problem.code === "not_found";
+      logOutcome(error instanceof DeskProblem ? error.problem.code : "desk_unavailable");
+      await tellClicker(notFound ? unavailable : cannotReach);
+    }
+    return true;
+  }
+
   if (kind === "why" || kind === "pick") {
     try {
       const card = await desk.getCard(actor, cardId);
@@ -237,7 +254,18 @@ export async function handleCardAction(
   }
 
   logOutcome(receipt.outcome);
-  const refresh = await refreshCard(slack, messageTs, actor, cardId);
+  // The card leaves this person's hands: it shrinks to one line.
+  const choiceNumber = Number(/^Approve (\d+)$/.exec(action.label ?? "")?.[1]) || undefined;
+  let title = "";
+  let latest = version;
+  try {
+    ({ title, version: latest } = await desk.getCard(actor, cardId));
+  } catch {
+    // The card may be out of this person's sight now; the line still records the action.
+  }
+  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" },
+    settledLine(receipt, kind === "decide" ? choiceNumber : undefined));
+  const refresh = await updateMessage(slack, messageTs, settled) ? "updated" : "failed";
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
   const sent = await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
   if (refresh === "failed" || !sent) {

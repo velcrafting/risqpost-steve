@@ -139,3 +139,8 @@ The owner approved the build order in the "Steve in Slack" map. These records us
     - **Earlier cards keep working.** The Hold and Skip buttons and the escalation select on cards posted before this change are still handled.
     - **View original** shows only for an `https:` link from the desk. Slack opens it; Steve records nothing.
     - **Not verified until the live review:** overflow and confirm behaviour in the owner's Slack client, the ephemeral picker in a DM, and how a `<!date>` token reads on the owner's devices.
+57. **Map P03: settled cards, the digest and feedback.**
+    - **Settled card.** After a recorded action, the clicked card shrinks to one line with a View receipt button, for example "✅ Approved 1 by you · <title>". The line comes from the desk's receipt (`outcome`, `next`) and the clicked button's label ("Approve 1"), which Slack sends with the click. Steve still keeps no state: the title comes from one `getCard` after the write. A card opened after it was settled shows "✅ Done" or "⏸️ Held" the same way. The thread receipt line is unchanged (decision 33).
+    - **View receipt** calls `listActivity` and shows the desk's lines privately. It writes nothing.
+    - **Digest.** "N waiting for you" in bold, one context line ("🔴 1 urgent · The oldest is due …, in your local time"), then each card: its title as plain text with Open beside it, and a context line with urgency, the deadline in local time and the group. Urgent cards come first even if a desk sends them in another order. The notification text says UTC.
+    - **Feedback.** Slack's `feedback_buttons` go under each written reply through an eve renderer. A click is logged as "helpful" or "not_helpful", with no person or text, and thanked privately. Nothing is stored.
