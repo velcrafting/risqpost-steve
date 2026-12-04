@@ -5,7 +5,7 @@
  * elements and `plain_text` objects, which Slack shows literally, or through
  * `escapeSlack` where mrkdwn is the only option (context lines).
  */
-import { CARD_ACTIONS, encodeCardRef, encodeMoreRef, type MoreAction } from "./card-actions.ts";
+import { CARD_ACTIONS, DIGEST_ACTIONS, encodeCardRef, encodeMoreRef, type MoreAction } from "./card-actions.ts";
 import type { Card as DeskCard, CardSummary, Digest, Receipt } from "./desk-types.ts";
 
 /** A Slack Block Kit block. */
@@ -123,8 +123,10 @@ function statusFallback(priority: DeskCard["priority"], dueAt: string | null | u
 /**
  * The digest: "N waiting for you", one summary line, then each card, urgent
  * first, with Open beside it. Deadlines are in the reader's local time.
+ * `pin` adds a Pin button (map P11): only a digest sent as an ordinary
+ * message can be pinned, not a private one.
  */
-export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Drawn {
+export function drawDigest(digest: Digest, cards: CardSummary[], now: Date, { pin = false }: { pin?: boolean } = {}): Drawn {
   const title = `${digest.waiting} waiting for you`;
   const ordered = cards.toSorted((a, b) => Number(b.priority === "urgent") - Number(a.priority === "urgent"));
 
@@ -181,10 +183,13 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Dra
     ],
     rows,
   });
-  blocks.push({ type: "actions", elements: shown.map(({ id, version }, index) => ({
-    type: "button", action_id: `${CARD_ACTIONS.open}.${index + 1}`, text: plain(`Open ${index + 1}`),
-    value: encodeCardRef({ cardId: id, version }), ...(index === 0 && { style: "primary" }),
-  })) });
+  blocks.push({ type: "actions", elements: [
+    ...shown.map(({ id, version }, index) => ({
+      type: "button", action_id: `${CARD_ACTIONS.open}.${index + 1}`, text: plain(`Open ${index + 1}`),
+      value: encodeCardRef({ cardId: id, version }), ...(index === 0 && { style: "primary" }),
+    })),
+    ...(pin ? [{ type: "button", action_id: DIGEST_ACTIONS.pin, text: plain("📌 Pin"), value: "pin" }] : []),
+  ] });
   if (cards.length > 10) blocks.push(context(`${cards.length - 10} more`));
   return { blocks, fallbackText: fallback.join("\n") };
 }
@@ -305,8 +310,8 @@ export function timeUsedBar(at: string | null | undefined, dueAt: string | null 
 }
 
 /** The desk's actions as buttons on the card: Edit, Why it matters, View original, Hold, Skip, Escalate…. */
-function embedButtons(card: DeskCard): unknown[] {
-  const ref = { cardId: card.id, version: card.version };
+function embedButtons(card: DeskCard, digestTs?: string): unknown[] {
+  const ref = { cardId: card.id, version: card.version, ...(digestTs && { digestTs }) };
   const buttons: unknown[] = [];
   if (card.allowed.includes("edit")) {
     buttons.push({ type: "button", action_id: CARD_ACTIONS.edit, text: plain("Edit"), value: encodeCardRef(ref) });
@@ -362,11 +367,12 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
  * card's other actions. Above both, one line says who the card waits on.
  * Desk text is escaped wherever Slack reads mrkdwn.
  */
-export function drawCard(card: DeskCard, now: Date): Drawn {
+export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: string } = {}): Drawn {
   if (card.state === "done" || card.state === "held") return drawSettled(card);
   const title = card.title.trim() ? card.title : "Decision";
   const color = embedColor(card);
-  const ref = { cardId: card.id, version: card.version };
+  // The digest the card was opened from rides on every button, so a settle can tick it.
+  const ref = { cardId: card.id, version: card.version, ...(digestTs && { digestTs }) };
 
   const embed: SlackBlock[] = [];
   const byline: string[] = [];
@@ -405,7 +411,7 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
       } }),
     });
   }
-  answers.push({ type: "actions", elements: embedButtons(card) });
+  answers.push({ type: "actions", elements: embedButtons(card, digestTs) });
 
   // A line above the embed, so Slack shows it instead of the plain-text fallback.
   const waitingOn = !card.allowed.length ? "Waiting on someone else"
@@ -418,8 +424,15 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
 }
 
 /** The reason picker that "Escalate…" opens, privately, under the card. */
-export function drawEscalationPicker(card: Pick<DeskCard, "id" | "version" | "escalation_reasons">, cardTs: string): Drawn {
+export function drawEscalationPicker(
+  card: Pick<DeskCard, "id" | "version" | "escalation_reasons">, cardTs: string, digestTs?: string,
+): Drawn {
   const ref = { cardId: card.id, version: card.version, cardTs };
+  // Slack allows 150 characters in an option value; the digest rides along only when it fits.
+  const optionValue = (reasonId: string) => {
+    const withDigest = JSON.stringify({ ...ref, reasonId, ...(digestTs && { digestTs }) });
+    return withDigest.length <= 150 ? withDigest : JSON.stringify({ ...ref, reasonId });
+  };
   return {
     blocks: [
       section("Who should take this? Pick a reason."),
@@ -429,7 +442,7 @@ export function drawEscalationPicker(card: Pick<DeskCard, "id" | "version" | "es
         placeholder: plain("Escalate"),
         options: card.escalation_reasons.map(reason => ({
           text: { type: "plain_text", text: cut(literal(reason.label), 75) },
-          value: JSON.stringify({ ...ref, reasonId: reason.id }),
+          value: optionValue(reason.id),
         })),
       }] },
     ],

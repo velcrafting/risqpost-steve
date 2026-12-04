@@ -87,7 +87,7 @@ test("the stand-in sends one digest each to the reviewer and owner, with the rea
   const table = blocks.find((block: { type: string }) => block.type === "table");
   assert.equal(table.rows.length, 4);
   const opens = blocks.find((block: { type: string }) => block.type === "actions").elements;
-  assert.deepEqual(opens.map((button: { text: { text: string } }) => button.text.text), ["Open 1", "Open 2", "Open 3"]);
+  assert.deepEqual(opens.map((button: { text: { text: string } }) => button.text.text), ["Open 1", "Open 2", "Open 3", "📌 Pin"]);
   assert.match(JSON.stringify(blocks[1]), new RegExp("<!date\\^" + Math.floor(dueAt.getTime() / 1000)));
 });
 

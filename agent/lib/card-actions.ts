@@ -30,6 +30,36 @@ export const CARD_ACTIONS = {
   receipt: "steve.card.receipt",
 } as const;
 
+/** Buttons on the digest itself, apart from Open. */
+export const DIGEST_ACTIONS = {
+  /** Map P11: pin the digest in the DM, so the person can keep it. */
+  pin: "steve.digest.pin",
+} as const;
+
+/**
+ * Pin the digest the button sits on. Slack shows the pin itself, so only a
+ * failure gets a private line. Returns `true` when the click was a digest button.
+ */
+export async function handleDigestAction(action: SlackInteractionAction, { slack }: SlackInteractionContext): Promise<boolean> {
+  if (action.actionId !== DIGEST_ACTIONS.pin) return false;
+  const tell = (message: string) => sendPrivately(slack, action.user.id, drawRefusal(message));
+  if (!action.messageTs || !isDirectMessage(slack.channelId)) {
+    await tell("Steve can pin a digest only in your DM with him.");
+    return true;
+  }
+  let error: string | undefined;
+  try {
+    const pinned = await slack.request("pins.add", { channel: slack.channelId, timestamp: action.messageTs });
+    error = pinned.ok ? undefined : typeof pinned.error === "string" ? pinned.error : "failed";
+  } catch {
+    error = "failed";
+  }
+  console.info("Digest", { outcome: error ? `pin_${error === "already_pinned" ? "repeat" : "failed"}` : "pinned" });
+  if (error === "already_pinned") await tell("This digest is already pinned.");
+  else if (error) await tell("Steve could not pin this digest.");
+  return true;
+}
+
 /** What an option in the ⋯ menu does. */
 export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate";
 const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate"];
@@ -44,6 +74,8 @@ export interface CardRef {
   reasonId?: string;
   /** For `escalate` from the private reason picker: the card message to redraw. */
   cardTs?: string;
+  /** The digest message the card was opened from, in the same DM: ticked ✅ once nothing waits. */
+  digestTs?: string;
 }
 
 export interface MoreRef {
@@ -52,6 +84,8 @@ export interface MoreRef {
   action: MoreAction;
   /** From the private More menu: the card message to redraw. */
   cardTs?: string;
+  /** The digest message the card was opened from. */
+  digestTs?: string;
 }
 
 export function encodeCardRef(ref: CardRef): string {
@@ -65,7 +99,8 @@ export function decodeCardRef(value: string | undefined): CardRef | null {
     if (typeof ref?.cardId !== "string" || !ref.cardId || typeof ref.version !== "string") return null;
     if (ref.choiceId !== undefined && typeof ref.choiceId !== "string") return null;
     if (ref.reasonId !== undefined && typeof ref.reasonId !== "string") return null;
-    if (ref.cardTs !== undefined && (typeof ref.cardTs !== "string" || !/^\d+\.\d+$/.test(ref.cardTs))) return null;
+    if (ref.cardTs !== undefined && (typeof ref.cardTs !== "string" || !SLACK_TS.test(ref.cardTs))) return null;
+    if (ref.digestTs !== undefined && (typeof ref.digestTs !== "string" || !SLACK_TS.test(ref.digestTs))) return null;
     return ref as CardRef;
   } catch {
     return null;
@@ -73,18 +108,25 @@ export function decodeCardRef(value: string | undefined): CardRef | null {
 }
 
 /** A ⋯ menu option value. Short keys: Slack allows 150 characters. */
-export function encodeMoreRef({ cardId, version, action, cardTs }: MoreRef): string {
-  return JSON.stringify({ c: cardId, v: version, a: action, ...(cardTs && { t: cardTs }) });
+export function encodeMoreRef({ cardId, version, action, cardTs, digestTs }: MoreRef): string {
+  return JSON.stringify({ c: cardId, v: version, a: action, ...(cardTs && { t: cardTs }), ...(digestTs && { d: digestTs }) });
 }
+
+/** A Slack message timestamp, such as "1796220120.000002". */
+const SLACK_TS = /^\d+\.\d+$/;
 
 export function decodeMoreRef(value: string | undefined): MoreRef | null {
   if (!value) return null;
   try {
-    const ref = JSON.parse(value) as { c?: unknown; v?: unknown; a?: unknown; t?: unknown } | null;
+    const ref = JSON.parse(value) as { c?: unknown; v?: unknown; a?: unknown; t?: unknown; d?: unknown } | null;
     if (typeof ref?.c !== "string" || !ref.c || typeof ref.v !== "string") return null;
     if (!MORE_ACTIONS.includes(ref.a as MoreAction)) return null;
-    if (ref.t !== undefined && (typeof ref.t !== "string" || !/^\d+\.\d+$/.test(ref.t))) return null;
-    return { cardId: ref.c, version: ref.v, action: ref.a as MoreAction, ...(ref.t ? { cardTs: ref.t as string } : {}) };
+    if (ref.t !== undefined && (typeof ref.t !== "string" || !SLACK_TS.test(ref.t))) return null;
+    if (ref.d !== undefined && (typeof ref.d !== "string" || !SLACK_TS.test(ref.d))) return null;
+    return {
+      cardId: ref.c, version: ref.v, action: ref.a as MoreAction,
+      ...(ref.t ? { cardTs: ref.t as string } : {}), ...(ref.d ? { digestTs: ref.d as string } : {}),
+    };
   } catch {
     return null;
   }
@@ -107,10 +149,10 @@ async function deleteEphemeral(responseUrl: string | undefined) {
 const unavailable = "This card is no longer available to you.";
 const cannotReach = "Steve could not reach the desk.";
 
-async function refreshCard(slack: SlackHandle, messageTs: string, actor: string, cardId: string) {
+async function refreshCard(slack: SlackHandle, messageTs: string, actor: string, cardId: string, digestTs?: string) {
   try {
     const card = await desk.getCard(actor, cardId);
-    return await updateMessage(slack, messageTs, drawCard(card, new Date())) ? "updated" : "failed";
+    return await updateMessage(slack, messageTs, drawCard(card, new Date(), { digestTs })) ? "updated" : "failed";
   } catch (error) {
     if (error instanceof DeskProblem && error.problem.code === "not_found") {
       await updateMessage(slack, messageTs, drawRefusal(unavailable));
@@ -138,7 +180,10 @@ export async function handleCardAction(
   let ref: CardRef | null;
   if (clicked === "more") {
     const more = decodeMoreRef(action.selectedOptionValue ?? action.value);
-    ref = more && { cardId: more.cardId, version: more.version, ...(more.cardTs && { cardTs: more.cardTs }) };
+    ref = more && {
+      cardId: more.cardId, version: more.version,
+      ...(more.cardTs && { cardTs: more.cardTs }), ...(more.digestTs && { digestTs: more.digestTs }),
+    };
     kind = more?.action === "escalate" ? "pick" : more?.action ?? "why";
   } else {
     kind = clicked;
@@ -151,7 +196,7 @@ export async function handleCardAction(
     console.warn("Ignored invalid card click");
     return true;
   }
-  const { cardId, version, choiceId, reasonId } = ref;
+  const { cardId, version, choiceId, reasonId, digestTs } = ref;
   if (kind === "original") return true; // Slack opens the link; nothing to record.
   // A button in the private More menu or reason picker: that menu has done its job.
   if (ref.cardTs) await deleteEphemeral(action.responseUrl);
@@ -204,10 +249,10 @@ export async function handleCardAction(
       } else if (kind === "menu") {
         await sendPrivately(slack, userId, drawMoreMenu(card, messageTs));
       } else if (card.version !== version || !card.allowed.includes("escalate") || !card.escalation_reasons.length) {
-        await refreshCard(slack, messageTs, actor, cardId);
+        await refreshCard(slack, messageTs, actor, cardId, digestTs);
         await tellClicker("This card changed. Open it again and retry.");
       } else {
-        await sendPrivately(slack, userId, drawEscalationPicker(card, messageTs));
+        await sendPrivately(slack, userId, drawEscalationPicker(card, messageTs, digestTs));
       }
       logOutcome(kind === "why" ? "why_shown" : kind === "menu" ? "menu_shown" : "picker_shown");
     } catch (error) {
@@ -230,7 +275,9 @@ export async function handleCardAction(
         await tellClicker(sent ? "Sent to your DM." : "Steve could not show the card. Try again.");
         return true;
       }
-      const sent = await sendCard(slack, drawCard(card, new Date()));
+      // In a DM the click came from a digest (or a nudge) in the same conversation: the card
+      // carries that message, so Steve can tick it once nothing waits.
+      const sent = await sendCard(slack, drawCard(card, new Date(), { digestTs: action.messageTs }));
       logOutcome(sent ? "opened" : "delivery_failed");
       if (!sent) await tellClicker("Steve could not show the card. Try again.");
       return true;
@@ -254,7 +301,7 @@ export async function handleCardAction(
         await updateMessage(slack, messageTs, drawRefusal(message));
         break;
       case "stale":
-        message = await refreshCard(slack, messageTs, actor, cardId) === "not_found"
+        message = await refreshCard(slack, messageTs, actor, cardId, digestTs) === "not_found"
           ? unavailable : problem.message;
         break;
       default: {
@@ -288,5 +335,25 @@ export async function handleCardAction(
   if (refresh === "failed" || !sent) {
     await tellClicker("The desk recorded your action. Steve could not finish updating Slack.");
   }
+  await tickClearedDigest(slack, actor, digestTs);
   return true;
+}
+
+/**
+ * Map P11: once nothing waits for this person, tick the digest the card came
+ * from with ✅. Steve keeps no record of the digest; the card's buttons carry it.
+ * Only in a DM, so the tick never lands in a shared conversation.
+ */
+export async function tickClearedDigest(slack: SlackHandle, actor: string, digestTs: string | undefined) {
+  if (!digestTs || !isDirectMessage(slack.channelId)) return;
+  try {
+    const { cards } = await desk.listWaiting(actor);
+    if (cards.length) return;
+    const ticked = await slack.request("reactions.add", { channel: slack.channelId, timestamp: digestTs, name: "white_check_mark" });
+    // A second tick is not an error to the person.
+    const outcome = ticked.ok || ticked.error === "already_reacted" ? "ticked" : "tick_failed";
+    console.info("Digest", { outcome });
+  } catch {
+    console.warn("Digest", { outcome: "tick_failed" });
+  }
 }

@@ -57,7 +57,7 @@ export async function answerSharedMention(ctx: SlackContext, message: SlackMessa
   if (cards.length) {
     const urgent = cards.filter(card => card.priority === "urgent").length;
     const digest = { actor, waiting: cards.length, urgent };
-    delivered = await sendToDm(ctx.slack, userId, drawDigest(digest, cards, now));
+    delivered = await sendToDm(ctx.slack, userId, drawDigest(digest, cards, now, { pin: true }));
   }
   await sendInThread(ctx.slack, threadTs, drawSharedStatus(userId, cards, delivered, now));
   console.info("Shared mention", { waiting: cards.length, delivered });

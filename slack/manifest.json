@@ -39,7 +39,10 @@
         "chat:write",
         "commands",
         "im:history",
-        "im:write"
+        "im:write",
+        "pins:write",
+        "reactions:write",
+        "bookmarks:write"
       ]
     }
   },

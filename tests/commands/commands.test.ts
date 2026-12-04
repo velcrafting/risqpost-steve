@@ -101,3 +101,35 @@ test("/steve help, an unknown word, or another command never reaches the desk or
   }
   assert.deepEqual(steve.turns, []);
 });
+
+test("/steve bookmark adds one bookmark that opens Steve, and carries no card or person", async t => {
+  const steve = await startSteve(t);
+  process.env.SLACK_APP_ID = "A0TEST";
+  await steve.command("bookmark");
+  const added = steve.calls.filter(call => call.method === "bookmarks.add");
+  assert.equal(added.length, 1);
+  assert.deepEqual(
+    [added[0].body.channel_id, added[0].body.type, added[0].body.title, added[0].body.link],
+    ["C0SHARED", "link", "What's waiting for me · Steve", "https://slack.com/app_redirect?app=A0TEST&team=TTEST"],
+  );
+  const [reply] = steve.responses;
+  assert.equal(reply.body.response_type, "ephemeral");
+  assert.match(String(blockLines(reply.body.blocks as never)[0]), /^Added a bookmark/);
+  for (const text of cardStrings()) assert.ok(!JSON.stringify(steve.calls).includes(text), text);
+  assert.deepEqual(steve.turns, []);
+});
+
+test("/steve bookmark explains what to do when Steve isn't in the conversation or has no app ID", async t => {
+  const steve = await startSteve(t, {
+    reply: method => method === "bookmarks.add" ? { ok: false, error: "not_in_channel" } : { ok: true },
+  });
+  process.env.SLACK_APP_ID = "A0TEST";
+  await steve.command("bookmark");
+  delete process.env.SLACK_APP_ID;
+  await steve.command("bookmark");
+  const [outside, unset] = steve.responses.map(reply => String(blockLines(reply.body.blocks as never)[0]));
+  assert.match(outside, /^Invite Steve to this conversation first/);
+  assert.match(unset, /SLACK_APP_ID/);
+  // Without an app ID, Steve doesn't call Slack at all.
+  assert.equal(steve.calls.filter(call => call.method === "bookmarks.add").length, 1);
+});

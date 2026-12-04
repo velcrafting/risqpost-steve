@@ -9,6 +9,7 @@ import { actorFromSlack } from "./actor.ts";
 import { drawDigest, escapeSlack, localTime, utcTime, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary } from "./desk-types.ts";
+import { dmLink } from "./home.ts";
 import { respondVia } from "./slack-post.ts";
 
 export const COMMAND = "/steve";
@@ -20,6 +21,7 @@ function note(mrkdwn: string, fallbackText = mrkdwn): Drawn {
 export const helpText = [
   "*/steve* shows what's waiting for you. Only you see it.",
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
+  "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
     + "Steve can't see your time zone, so he needs it from you.",
 ].join("\n");
@@ -150,5 +152,40 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     console.info("Slash command", { verb: "time", sent });
     return;
   }
+  if (verb === "bookmark") {
+    const outcome = await addBookmark(command, ctx);
+    console.info("Slash command", { verb: "bookmark", outcome });
+    await privately(note(bookmarkReplies[outcome]));
+    return;
+  }
   await privately(note(helpText));
+}
+
+export const BOOKMARK_TITLE = "What's waiting for me · Steve";
+
+const bookmarkReplies = {
+  added: "Added a bookmark to this conversation. It opens Steve, and each person sees only their own queue there.",
+  not_in_channel: "Invite Steve to this conversation first, then try again.",
+  no_link: "Steve can't build the bookmark link: `SLACK_APP_ID` isn't set.",
+  failed: "Steve could not add the bookmark.",
+} as const;
+
+/**
+ * Map P11: a bookmark in the conversation that opens Steve's app page, where
+ * each person sees their own queue. The link carries no card and no person.
+ * Steve can't read bookmarks (`bookmarks:read` is not granted), so asking twice
+ * adds a second one; anyone in the conversation can remove it.
+ */
+async function addBookmark(command: SlackSlashCommand, { slack }: SlackSlashCommandContext): Promise<keyof typeof bookmarkReplies> {
+  const link = dmLink(command.teamId ?? slack.teamId, process.env.SLACK_APP_ID, undefined);
+  if (!link) return "no_link";
+  try {
+    const added = await slack.request("bookmarks.add", {
+      channel_id: command.channelId, title: BOOKMARK_TITLE, type: "link", link, emoji: ":inbox_tray:",
+    });
+    if (added.ok) return "added";
+    return added.error === "not_in_channel" || added.error === "channel_not_found" ? "not_in_channel" : "failed";
+  } catch {
+    return "failed";
+  }
 }

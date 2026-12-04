@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { slackChannel } from "eve/channels/slack";
-import { CARD_ACTIONS, decodeMoreRef, encodeMoreRef, handleCardAction } from "../../agent/lib/card-actions.ts";
+import { CARD_ACTIONS, DIGEST_ACTIONS, decodeCardRef, decodeMoreRef, encodeMoreRef, handleCardAction, handleDigestAction } from "../../agent/lib/card-actions.ts";
 import { EMBED_COLORS } from "../../agent/lib/cards.ts";
 import type { Receipt } from "../../agent/lib/desk-types.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
@@ -68,6 +68,7 @@ function startChannel(reply?: Parameters<typeof createFakeSlack>[0]) {
     credentials: { botToken: "slack-test-credential", signingSecret: fakeSigningSecret },
     api: { apiBaseUrl: "https://slack.invalid/api/", fetch: fake.fetch },
     async onInteraction(action, ctx) {
+      if (await handleDigestAction(action, ctx)) return;
       await handleCardAction(action, ctx);
     },
   });
@@ -231,9 +232,13 @@ test("an escalation is available to Legal after a fresh channel starts against t
   // The desk's history note is the embed's last line.
   assert.ok(sectionLines(legalChannel.calls[0].body).includes("Mara Quill escalated the card (Needs a legal view)."));
   const [choice] = controls(legalChannel.calls[0].body, CARD_ACTIONS.decide);
-  assert.deepEqual(JSON.parse(choice.value!), { cardId: "c-102", version: "2", choiceId: "a" });
+  // The card was opened by a click on a message in the DM, which it remembers as its digest.
+  assert.deepEqual(JSON.parse(choice.value!), { cardId: "c-102", version: "2", digestTs: messageTs, choiceId: "a" });
   await legalChannel.click({ actionId: choice.action_id, value: choice.value, userId: "ULEGAL", channelId: "DLEGAL" });
-  assert.deepEqual(legalChannel.calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
+  // Nothing else waits for Legal, so Steve ticks the digest the card came from.
+  assert.deepEqual(legalChannel.calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage", "reactions.add"]);
+  const { channel, timestamp, name } = legalChannel.calls[3].body as Record<string, unknown>;
+  assert.deepEqual({ channel, timestamp, name }, { channel: "DLEGAL", timestamp: messageTs, name: "white_check_mark" });
   assert.ok(legalChannel.calls.every(call => call.body.channel === "DLEGAL"));
 
   const receipts = await activity("c-102", legal);
@@ -410,4 +415,55 @@ test("feedback buttons under a reply are thanked privately and record nothing", 
     ["chat.postEphemeral", "UREVIEW", "Thanks for the feedback."],
   ]);
   assert.equal(feedbackBlocks[0].elements[0].type, "feedback_buttons");
+});
+
+test("once nothing waits for the person, Steve ticks the digest the cards came from, once", async t => {
+  setup(t);
+  const channel = startChannel();
+  const { click, calls } = channel;
+  const digestTs = "1796220000.000500";
+  const ticks = () => calls.filter(call => call.method === "reactions.add");
+  for (const [index, cardId] of ["c-101", "c-102", "c-103"].entries()) {
+    const posted = calls.length;
+    // Open from the digest: the click's message is the digest.
+    assert.equal(await click({ ...open(cardId), messageTs: digestTs }), 200);
+    const card = calls[posted];
+    assert.equal(card.method, "chat.postMessage");
+    const [hold] = controls(card.body, `${CARD_ACTIONS.more}.hold`);
+    assert.equal(decodeMoreRef(hold.value)?.digestTs, digestTs);
+    const [approve] = controls(card.body, CARD_ACTIONS.decide);
+    assert.equal(decodeCardRef(approve.value)?.digestTs, digestTs);
+    assert.equal(await click({ actionId: hold.action_id, value: hold.value, messageTs: `1796220300.00000${index}` }), 200);
+    // The tick comes only after the last card leaves the person's hands.
+    assert.equal(ticks().length, index === 2 ? 1 : 0);
+  }
+  assert.deepEqual([ticks()[0].body.channel, ticks()[0].body.timestamp, ticks()[0].body.name], ["DTEST", digestTs, "white_check_mark"]);
+});
+
+test("a card opened outside a DM, or without a digest, never ticks anything", async t => {
+  setup(t);
+  const { click, calls } = startChannel(method =>
+    method === "conversations.open" ? { ok: true, channel: { id: "DREVIEW" } } as never : { ok: true });
+  assert.equal(await click({ ...open("c-103"), channelId: "C0SHARED", messageTs: "1796220000.000500" }), 200);
+  const card = calls.find(call => call.method === "chat.postMessage" && call.body.channel === "DREVIEW");
+  assert.ok(card);
+  const [approve] = controls(card.body, CARD_ACTIONS.decide);
+  assert.equal(decodeCardRef(approve.value)?.digestTs, undefined);
+});
+
+test("Pin pins the digest in the DM; a repeat or a shared conversation gets a private line", async t => {
+  setup(t);
+  const digestTs = "1796220000.000500";
+  const pinned = startChannel();
+  assert.equal(await pinned.click({ actionId: DIGEST_ACTIONS.pin, value: "pin", messageTs: digestTs }), 200);
+  assert.deepEqual(pinned.calls.map(call => [call.method, call.body.channel, call.body.timestamp]), [["pins.add", "DTEST", digestTs]]);
+
+  const repeat = startChannel(method => method === "pins.add" ? { ok: false, error: "already_pinned" } as never : { ok: true });
+  await repeat.click({ actionId: DIGEST_ACTIONS.pin, value: "pin", messageTs: digestTs });
+  assert.deepEqual(repeat.calls.map(call => call.method), ["pins.add", "chat.postEphemeral"]);
+  assert.deepEqual(sectionLines(repeat.calls[1].body), ["This digest is already pinned."]);
+
+  const shared = startChannel();
+  await shared.click({ actionId: DIGEST_ACTIONS.pin, value: "pin", messageTs: digestTs, channelId: "C0SHARED" });
+  assert.deepEqual(shared.calls.map(call => call.method), ["chat.postEphemeral"]);
 });

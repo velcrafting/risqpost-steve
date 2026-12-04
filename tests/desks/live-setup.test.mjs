@@ -68,8 +68,9 @@ test("the subject-word check permits specific infrastructure terms and catches m
 
 test("the Slack manifest grants exactly the intended access and enables direct messages", () => {
   assert.deepEqual(manifest.oauth_config.scopes, {
-    bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write"],
+    bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write", "pins:write", "reactions:write", "bookmarks:write"],
   });
+  // Map P11 (decisions 60 and 69): write-only reactions, pins and bookmarks; their read scopes stay held.
   // Map P07 (decision 60): `commands` carries /steve. The manifest has no URL; the owner sets the
   // command's Request URL once the tunnel runs (docs/run-live.md, step 6).
   assert.deepEqual(manifest.features.slash_commands.map(command => [command.command, command.url]), [["/steve", undefined]]);

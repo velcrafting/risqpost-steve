@@ -306,7 +306,8 @@ for (const scenario of scenarios) {
       const [ownerDigest] = h.messagesSince(0, edit.owner);
       assert.ok(ownerDigest);
       const hidden = control(ownerDigest, "open", { cardId: edit.restrictedCard, version: "1" });
-      assert.equal(interactive(ownerDigest.body).length, 2);
+      // One Open and the Pin.
+      assert.equal(interactive(ownerDigest.body).length, 3);
       before = h.calls.length;
       assert.equal(await click({ ...hidden, userId: first }), 200);
       assert.deepEqual(h.calls.slice(before).map(({ method, body }) => [method, body.ts, body.user, body.text]), [

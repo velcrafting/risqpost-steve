@@ -32,7 +32,7 @@ export async function sendDigests(now: Date, deps: DigestDeps = {}) {
       const { cards } = await client.listWaiting(actor);
       if (!cards.length) continue;
       const userId = actor.split(":")[2];
-      await sendDirectMessage(userId, drawDigest(digest, cards, now), deps.slackFetch);
+      await sendDirectMessage(userId, drawDigest(digest, cards, now, { pin: true }), deps.slackFetch);
       sent++;
     } catch {
       failed++;

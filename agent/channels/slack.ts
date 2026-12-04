@@ -13,7 +13,7 @@
  * from the environment. eve verifies Slack's signature on every request.
  */
 import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
-import { handleCardAction } from "../lib/card-actions.ts";
+import { handleCardAction, handleDigestAction } from "../lib/card-actions.ts";
 import { handleSlashCommand } from "../lib/commands.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
@@ -50,6 +50,7 @@ export default slackChannel({
   },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
+    if (await handleDigestAction(action, ctx)) return;
     await handleCardAction(action, ctx, startEdit);
   },
 });
