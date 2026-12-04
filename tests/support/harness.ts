@@ -1,0 +1,90 @@
+/**
+ * Drive Steve's real Slack channel with signed requests, a fake Slack and the
+ * in-process stand-in desk. No network, no model.
+ */
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import type { TestContext } from "node:test";
+import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
+import type { Fixture } from "../../standin/desk.ts";
+import { createStandin } from "../../standin/server.ts";
+import { createFakeSlack, type SlackMessageCall } from "./fake-slack.ts";
+
+export const signingSecret = "slack-test-signature";
+const deskOrigin = "http://desk.invalid";
+const deskCredential = "desk-test-credential";
+
+export async function startSteve(t: TestContext, {
+  actors = { "slack:TTEST:UREVIEW": "p-reviewer", "slack:TTEST:ULEGAL": "p-legal" } as Record<string, string>,
+  now = Date.parse("2026-12-02T14:02:00Z"),
+  reply = (method: string, body: SlackMessageCall): Record<string, unknown> =>
+    method === "conversations.open" ? { ok: true, channel: { id: "D" + body.users } } : { ok: true, ts: "1796220200.000001" },
+} = {}) {
+  const standin = createStandin({ fixture: fixture as Fixture, actors, token: deskCredential, now: () => now });
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = {
+    SLACK_SIGNING_SECRET: signingSecret, SLACK_BOT_TOKEN: "slack-test-credential",
+    DESK_URL: deskOrigin, DESK_TOKEN: deskCredential,
+  };
+  const fake = createFakeSlack((method, body) => reply(method, body) as { ok: boolean });
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin === deskOrigin) return standin.handle(request);
+    assert.equal(url.origin, "https://slack.com");
+    return fake.fetch(new Request(`https://slack.invalid${url.pathname}`, request));
+  });
+  const { default: channel } = await import("../../agent/channels/slack.ts");
+  const route = channel.routes.find(route => route.transport !== "websocket" && route.method === "POST");
+  assert.ok(route && route.transport !== "websocket");
+  const { handler } = route;
+
+  const unavailable = (): never => assert.fail("Unexpected session operation");
+  const turns: { address: string; message: unknown; options: unknown }[] = [];
+  async function deliver(request: Request) {
+    const pending: Promise<unknown>[] = [];
+    const response = await handler(request, {
+      from: address => ({
+        send(message, options) {
+          turns.push({ address, message, options });
+          return Promise.resolve({ sessionId: "test-session" } as Awaited<ReturnType<typeof this.send>>);
+        },
+        create: unavailable, respond: unavailable, cancel: unavailable,
+        clear: unavailable, compact: unavailable, end: unavailable,
+      }),
+      resolveSession: unavailable, attachSession: unavailable, to: unavailable,
+      params: {}, experimental: { subscriptions: { emit: unavailable } },
+      waitUntil: task => pending.push(task), requestIp: null,
+      describe: unavailable, listSkillFiles: unavailable, readSkill: unavailable, invokeTool: unavailable,
+    });
+    await Promise.all(pending);
+    return response.status;
+  }
+
+  /** A signed Events API callback. */
+  function event(event: Record<string, unknown>) {
+    const body = JSON.stringify({ type: "event_callback", event_id: "E" + Math.random(), team_id: "TTEST", event });
+    return deliver(signed(body, "application/json"));
+  }
+
+  return { calls: fake.calls, turns, deliver, event, standin };
+}
+
+export function signed(body: string, contentType: string) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const digest = createHmac("sha256", signingSecret).update(`v0:${timestamp}:${body}`).digest("hex");
+  return new Request("https://agent.invalid/eve/v1/slack", {
+    method: "POST", body,
+    headers: {
+      "content-type": contentType, "x-slack-request-timestamp": String(timestamp), "x-slack-signature": `v0=${digest}`,
+    },
+  });
+}
+
+/** Every text string in the fixture that only a card would show. */
+export function cardStrings(): string[] {
+  return (fixture as Fixture).cards.flatMap(card => [
+    card.title, card.item.text, card.why, ...card.choices.map(choice => choice.text),
+  ]);
+}

@@ -9,7 +9,7 @@ import {
 } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
-import { sendCard, sendPrivately, sendInThread, updateMessage } from "./slack-post.ts";
+import { isDirectMessage, sendCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
 
 export const CARD_ACTIONS = {
   /** Open one card from the digest. */
@@ -213,6 +213,13 @@ export async function handleCardAction(
   try {
     if (kind === "open") {
       const card = await desk.getCard(actor, cardId);
+      if (!isDirectMessage(slack.channelId)) {
+        // Cards go to the person's DM, never to a shared conversation.
+        const sent = await sendToDm(slack, userId, drawCard(card, new Date()));
+        logOutcome(sent ? "opened_in_dm" : "delivery_failed");
+        await tellClicker(sent ? "Sent to your DM." : "Steve could not show the card. Try again.");
+        return true;
+      }
       const sent = await sendCard(slack, drawCard(card, new Date()));
       logOutcome(sent ? "opened" : "delivery_failed");
       if (!sent) await tellClicker("Steve could not show the card. Try again.");
