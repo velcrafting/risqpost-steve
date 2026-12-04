@@ -136,6 +136,7 @@
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 40,
+      "arrived_minutes_ago": 20,
       "title": "A customer asks when the delayed order ships",
       "item": {
         "text": "Ordered three weeks ago and still nothing. Does anyone at Cedarline read these?",
@@ -163,6 +164,7 @@
       "waiting_on": "p-reviewer",
       "priority": "urgent",
       "due_in_minutes": 15,
+      "arrived_minutes_ago": 5,
       "title": "A post claims Cedarline leaked customer emails",
       "item": {
         "text": "Heard Cedarline leaked a load of customer emails last night. Anyone else get spam?",
@@ -185,6 +187,7 @@
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 180,
+      "arrived_minutes_ago": 90,
       "title": "A thank-you from a long-time customer",
       "item": {
         "text": "Five years with Cedarline and the support team is still the best.",
@@ -207,6 +210,7 @@
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 240,
+      "arrived_minutes_ago": 60,
       "title": "A question about your talk next week",
       "item": {
         "text": "Will the slides from your talk be shared afterwards?",
@@ -229,6 +233,7 @@
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 300,
+      "arrived_minutes_ago": 30,
       "title": "A reply to yesterday's thread",
       "item": {
         "text": "Good thread. What would you change if you started again?",

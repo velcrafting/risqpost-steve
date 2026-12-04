@@ -11,9 +11,17 @@ import type { Card as DeskCard, CardSummary, Digest, Receipt } from "./desk-type
 /** A Slack Block Kit block. */
 export type SlackBlock = { type: string; [field: string]: unknown };
 
+/** A Slack message attachment: blocks beside a colour bar. */
+export interface Attachment {
+  color: string;
+  blocks: SlackBlock[];
+}
+
 export interface Drawn {
   blocks: SlackBlock[];
   fallbackText: string;
+  /** Drawn as an embed: a colour bar beside each part. Empty clears an old embed on update. */
+  attachments?: Attachment[];
 }
 
 export function escapeSlack(text: string): string {
@@ -26,8 +34,8 @@ function literal(text: string): string {
   return text.replace(/@(channel|here|everyone)\b/gi, "@​$1");
 }
 
-export function toSlackMessage({ blocks, fallbackText }: Drawn) {
-  return { blocks, text: fallbackText, mrkdwn: false };
+export function toSlackMessage({ blocks, fallbackText, attachments }: Drawn) {
+  return { blocks, attachments: attachments ?? [], text: fallbackText, mrkdwn: false };
 }
 
 const plain = (text: string) => ({ type: "plain_text", text, emoji: true });
@@ -58,11 +66,6 @@ function cut(text: string, max: number) {
 /** The desk's extra facts for a card, the first four, as given. */
 function detailsOf(card: Pick<CardSummary, "details">) {
   return (card.details ?? []).slice(0, 4).filter(({ name, value }) => name.trim() && value.trim());
-}
-
-/** "Team: Support · Need: Reply", escaped for mrkdwn. */
-function detailLine(card: Pick<CardSummary, "details">) {
-  return detailsOf(card).map(({ name, value }) => `${escapeSlack(name.trim())}: ${escapeSlack(value.trim())}`).join(" · ");
 }
 
 export function timeLeft(dueAt: string, now: Date): string {
@@ -275,68 +278,56 @@ function quoted(text: string) {
   return escapeSlack(text).split("\n").map(line => `> ${line}`).join("\n");
 }
 
-/** The card's buttons, left to right: More, Edit if allowed, then Approve per choice if allowed. */
-function cardButtons(card: DeskCard): unknown[] {
+/** The colour bar: red when urgent, amber when it waits for a second approval, grey when it waits on someone else, green when it is yours. */
+export const EMBED_COLORS = { urgent: "#E01E5A", approval: "#ECB22E", elsewhere: "#9AA0A6", ready: "#2EB67D" } as const;
+
+function embedColor(card: DeskCard) {
+  if (!card.allowed.length) return EMBED_COLORS.elsewhere;
+  if (card.priority === "urgent") return EMBED_COLORS.urgent;
+  if (card.state === "awaiting_approval") return EMBED_COLORS.approval;
+  return EMBED_COLORS.ready;
+}
+
+/** A relative time each reader's Slack writes, such as "in 40 minutes" or "2 hours ago". */
+function relative(iso: string) {
+  return `<!date^${Math.floor(Date.parse(iso) / 1000)}^{ago}|${utcTime(iso)}>`;
+}
+
+/** "▰▰▰▱▱▱▱▱▱▱ 30% of the time to decide used", from when the item came in to its deadline. */
+export function timeUsedBar(at: string | null | undefined, dueAt: string | null | undefined, now: Date): string | undefined {
+  if (!at || !dueAt) return undefined;
+  const start = Date.parse(at);
+  const end = Date.parse(dueAt);
+  if (!(end > start)) return undefined;
+  const used = Math.min(1, Math.max(0, (now.getTime() - start) / (end - start)));
+  const filled = Math.round(used * 10);
+  return `${"▰".repeat(filled)}${"▱".repeat(10 - filled)} ${Math.round(used * 100)}% of the time to decide used`;
+}
+
+/** The desk's actions as buttons on the card: Edit, Why it matters, View original, Hold, Skip, Escalate…. */
+function embedButtons(card: DeskCard): unknown[] {
   const ref = { cardId: card.id, version: card.version };
-  const buttons: unknown[] = [
-    { type: "button", action_id: CARD_ACTIONS.menu, text: plain("More"), value: encodeCardRef(ref) },
-  ];
+  const buttons: unknown[] = [];
   if (card.allowed.includes("edit")) {
     buttons.push({ type: "button", action_id: CARD_ACTIONS.edit, text: plain("Edit"), value: encodeCardRef(ref) });
   }
-  if (card.allowed.includes("decide")) {
-    for (const [index, choice] of card.choices.entries()) {
-      const number = index + 1;
-      buttons.push({
-        type: "button",
-        // Slack refuses two elements with one action ID in a block: "steve.card.decide.2".
-        action_id: number === 1 ? CARD_ACTIONS.decide : `${CARD_ACTIONS.decide}.${number}`,
-        text: plain(`Approve ${number}`),
-        value: encodeCardRef({ ...ref, choiceId: choice.id }),
-        ...(index === 0 && { style: "primary" }),
-        confirm: approveConfirm(number, choice.text),
-      });
-    }
+  const more: MoreAction[] = ["why"];
+  const link = card.item.link && /^https:\/\//.test(card.item.link) ? card.item.link : undefined;
+  if (link) more.push("original");
+  if (card.allowed.includes("hold")) more.push("hold");
+  if (card.allowed.includes("skip")) more.push("skip");
+  if (card.allowed.includes("escalate") && card.escalation_reasons.length) more.push("escalate");
+  for (const action of more) {
+    buttons.push({
+      type: "button",
+      action_id: `${CARD_ACTIONS.more}.${action}`,
+      text: plain(moreLabels[action]),
+      value: encodeMoreRef({ ...ref, action }),
+      ...(action === "original" && { url: link }),
+      ...(action === "escalate" && { style: "danger" }),
+    });
   }
   return buttons;
-}
-
-/**
- * Slack's native `card` block: title, status line, quoted item and a quiet
- * subtext. Null when a part is over the block's limits.
- */
-function nativeCardBlock(card: DeskCard, now: Date, notes: string[], actions?: unknown[]): SlackBlock | null {
-  const title = card.title.trim() ? card.title : "Decision";
-  const subtitle = statusLine(card.priority, card.due_at, now);
-  const body = quoted(card.item.text) + (card.item.author ? `\n— _${escapeSlack(card.item.author)}_` : "");
-  const subtext = notes.join("\n");
-  if (title.length > 150 || subtitle.length > 150 || body.length > 200 || subtext.length > 200) return null;
-  return {
-    type: "card",
-    title: { type: "plain_text", text: literal(title), emoji: true },
-    subtitle: { type: "mrkdwn", text: subtitle },
-    body: { type: "mrkdwn", text: body },
-    ...(subtext && { subtext: { type: "mrkdwn", text: subtext } }),
-    ...(actions && { actions }),
-  };
-}
-
-/** The choices as a native table: number and answer, the label in bold. */
-function choicesTable(card: DeskCard): SlackBlock {
-  return {
-    type: "table",
-    column_settings: [{ align: "right" }, { is_wrapped: true }],
-    rows: [
-      [rawCell("#"), rawCell("Answer")],
-      ...card.choices.map((choice, index) => [
-        rawCell(String(index + 1)),
-        richText({ type: "rich_text_section", elements: [
-          ...(choice.label?.trim() ? [textRun(`${choice.label.trim()}: `, { bold: true })] : []),
-          textRun(cut(choice.text, 1000)),
-        ] }),
-      ]),
-    ],
-  };
 }
 
 /**
@@ -364,42 +355,66 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
 }
 
 /**
- * A waiting card. With at most one choice and text that fits, it is one native
- * card with its three buttons. Otherwise the native card (or, for long text, a
- * rich-text header) sits above a table of the choices and a row of buttons:
- * More, Edit, Approve 1, Approve 2 and so on.
+ * A waiting card, drawn as an embed. The first part, beside a colour bar for
+ * its state: who wrote the item and when, the title and the item, a grid of
+ * facts (due, group and the desk's details) and how much of the time to
+ * decide is used. The second part: each answer with its own Approve, then the
+ * card's other actions. Above both, one line says who the card waits on.
+ * Desk text is escaped wherever Slack reads mrkdwn.
  */
 export function drawCard(card: DeskCard, now: Date): Drawn {
   if (card.state === "done" || card.state === "held") return drawSettled(card);
   const title = card.title.trim() ? card.title : "Decision";
-  const fallbackText = `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`;
-  const waiting = card.allowed.length ? [] : ["Waiting on someone else."];
-  const facts = detailLine(card) ? [detailLine(card)] : [];
-  const note = card.history_note ? [escapeSlack(card.history_note)] : [];
-  const history = [...facts, ...note];
-  const buttons = cardButtons(card);
+  const color = embedColor(card);
+  const ref = { cardId: card.id, version: card.version };
 
-  if (card.choices.length <= 1) {
-    const choice = card.choices.map(only => `1. ${escapeSlack(only.text)}`);
-    const native = nativeCardBlock(card, now, [...facts, ...choice, ...note, ...waiting], buttons);
-    if (native) return { blocks: [native], fallbackText };
-  }
+  const embed: SlackBlock[] = [];
+  const byline: string[] = [];
+  if (card.item.author?.trim()) byline.push(`*${escapeSlack(card.item.author.trim())}*`);
+  if (card.item.at) byline.push(relative(card.item.at));
+  if (byline.length) embed.push(context(byline.join(" · ")));
+  const heading = `${card.priority === "urgent" ? "🔴 " : ""}*${escapeSlack(cut(title, 300))}*`;
+  embed.push({ type: "section", text: { type: "mrkdwn", text: cut(`${heading}\n${quoted(card.item.text)}`, 3000) } });
 
-  const blocks: SlackBlock[] = [];
-  const header = nativeCardBlock(card, now, history);
-  if (header) blocks.push(header);
-  else {
-    blocks.push(richText({ type: "rich_text_section", elements: [textRun(title, { bold: true })] }));
-    blocks.push(context(statusLine(card.priority, card.due_at, now)));
-    for (const line of history) blocks.push(context(line));
-    const quote = [textRun(card.item.text)];
-    if (card.item.author) quote.push(textRun(`\n— ${card.item.author}`, { italic: true }));
-    blocks.push(richText({ type: "rich_text_quote", elements: quote }));
+  const due = !card.due_at ? "No deadline"
+    : `${Date.parse(card.due_at) > now.getTime() ? "" : "Overdue, was "}${localTime(card.due_at)}\n${relative(card.due_at)}`;
+  const fields = [`*Due*\n${due}`];
+  if (card.group.trim()) fields.push(`*Group*\n${escapeSlack(cut(card.group.trim(), 80))}`);
+  for (const { name, value } of detailsOf(card)) fields.push(`*${escapeSlack(name.trim())}*\n${escapeSlack(value.trim())}`);
+  embed.push({ type: "section", fields: fields.slice(0, 10).map(text => ({ type: "mrkdwn", text })) });
+  const bar = timeUsedBar(card.item.at, card.due_at, now);
+  if (bar) embed.push(context(bar));
+  if (card.history_note) embed.push(context(escapeSlack(card.history_note)));
+
+  const answers: SlackBlock[] = [];
+  const decide = card.allowed.includes("decide");
+  for (const [index, choice] of card.choices.entries()) {
+    const number = index + 1;
+    const name = choice.label?.trim();
+    answers.push({
+      type: "section",
+      text: { type: "mrkdwn", text: cut(`*${number} · ${escapeSlack(name || `Answer ${number}`)}*\n${escapeSlack(choice.text)}`, 3000) },
+      ...(decide && { accessory: {
+        type: "button",
+        // Every Approve has its own action ID: "steve.card.decide.2".
+        action_id: number === 1 ? CARD_ACTIONS.decide : `${CARD_ACTIONS.decide}.${number}`,
+        text: plain(`Approve ${number}`),
+        value: encodeCardRef({ ...ref, choiceId: choice.id }),
+        ...(index === 0 && { style: "primary" }),
+        confirm: approveConfirm(number, choice.text),
+      } }),
+    });
   }
-  if (card.choices.length) blocks.push(choicesTable(card));
-  blocks.push({ type: "actions", elements: buttons });
-  if (waiting.length) blocks.push(context(waiting[0]));
-  return { blocks, fallbackText };
+  answers.push({ type: "actions", elements: embedButtons(card) });
+
+  // A line above the embed, so Slack shows it instead of the plain-text fallback.
+  const waitingOn = !card.allowed.length ? "Waiting on someone else"
+    : card.state === "awaiting_approval" ? "Waiting for your approval" : "Waiting for you";
+  return {
+    blocks: [context(`${card.priority === "urgent" ? "🔴 *Urgent* · " : ""}${waitingOn}`)],
+    attachments: [{ color, blocks: embed }, { color, blocks: answers }],
+    fallbackText: `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`,
+  };
 }
 
 /** The reason picker that "Escalate…" opens, privately, under the card. */

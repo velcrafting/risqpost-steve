@@ -29,6 +29,7 @@ export type Fixture = {
     group: string;
     waiting_on: string;
     due_in_minutes: number;
+    arrived_minutes_ago?: number;
   })[];
 };
 export type ActorMap = Readonly<Record<string, string>>;
@@ -108,7 +109,11 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now) {
       },
       group,
       state: "waiting",
-      item: { text, author, at, link },
+      item: {
+        text, author, link,
+        at: at ?? (card.arrived_minutes_ago === undefined ? undefined
+          : new Date(startedAt - card.arrived_minutes_ago * 60_000).toISOString()),
+      },
       why: card.why,
       choices: card.choices.map(({ id, label, text }) => ({ id, label, text })),
       waitingOn: card.waiting_on,

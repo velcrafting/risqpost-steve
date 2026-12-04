@@ -31,6 +31,7 @@ export function createFakeSlack(
     const body: SlackMessageCall = {
       ...fields,
       blocks: fields.blocks === undefined ? undefined : JSON.parse(fields.blocks),
+      ...(fields.attachments !== undefined && { attachments: JSON.parse(fields.attachments) }),
     };
     calls.push({ method, body });
     return Response.json(reply(method, body));
