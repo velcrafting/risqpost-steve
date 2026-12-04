@@ -51,3 +51,21 @@ export async function sendDirectMessage(userId: string, drawn: Drawn, slackFetch
   });
   if (!result.ok) throw new Error("Slack did not send the digest.");
 }
+
+/** A Slack conversation id for a direct message with the bot. */
+export const isDirectMessage = (channelId: string | undefined) => /^D[A-Za-z0-9]+$/.test(channelId ?? "");
+
+/** Send to a person's DM with Steve from inside a Slack handler. */
+export async function sendToDm(slack: Pick<SlackHandle, "request">, userId: string, drawn: Drawn) {
+  try {
+    const opened = await slack.request("conversations.open", { users: userId });
+    const channel = opened.channel && typeof opened.channel === "object" && "id" in opened.channel
+      ? opened.channel.id : undefined;
+    if (!opened.ok || typeof channel !== "string" || !isDirectMessage(channel)) return false;
+    const sent = await slack.request("chat.postMessage", { channel, ...toSlackMessage(drawn) });
+    return sent.ok === true;
+  } catch {
+    console.warn("Slack direct message failed");
+    return false;
+  }
+}

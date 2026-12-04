@@ -11,16 +11,24 @@
  * Credentials are portable: `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` come
  * from the environment. eve verifies Slack's signature on every request.
  */
-import { slackChannel } from "eve/channels/slack";
+import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
 import { handleCardAction } from "../lib/card-actions.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
+import { answerSharedMention } from "../lib/shared-conversations.ts";
+import { isDirectMessage } from "../lib/slack-post.ts";
 
 export default slackChannel({
   botName: "Steve",
   // Keep the wording prompt by the card and send write approvals by DM.
   approvalChannel: interaction => interaction.request.kind === "question" ? "ephemeral" : "direct-message",
   renderers: [feedbackRenderer],
+  // Channel-first: in a channel or group DM, answer with counts only and send cards to the DM.
+  onAppMention(ctx, message) {
+    if (isDirectMessage(message.channelId)) return { auth: defaultSlackAuth(message, ctx) };
+    if (ctx.edit) return null;
+    return answerSharedMention(ctx, message);
+  },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
     await handleCardAction(action, ctx, startEdit);
