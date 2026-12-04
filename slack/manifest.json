@@ -14,13 +14,22 @@
     "bot_user": {
       "display_name": "Steve",
       "always_online": true
-    }
+    },
+    "slash_commands": [
+      {
+        "command": "/steve",
+        "description": "What's waiting for you, privately. Or: /steve time 15:00 UTC",
+        "usage_hint": "[time 15:00 UTC | help]",
+        "should_escape": false
+      }
+    ]
   },
   "oauth_config": {
     "scopes": {
       "bot": [
         "app_mentions:read",
         "chat:write",
+        "commands",
         "im:history",
         "im:write"
       ]
