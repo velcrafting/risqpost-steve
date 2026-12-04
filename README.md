@@ -4,7 +4,7 @@ Steve is an open-source Slack agent, built on [eve](https://eve.dev). He brings 
 
 Steve is made by risqpost, a platform that helps brands decide what, if anything, to say back when people post about them. risqpost is the first thing Steve works with. It is not the only thing he can work with.
 
-**Status.** The six beats have local integration coverage with fixture data and fake Slack. The second desk runs the same digest, approval and escalation flow. The live Slack walkthrough is open. See [integration evidence](docs/evidence.md).
+**Status.** Steve runs in a test Slack workspace on made-up data. The six beats pass the model-free tests with a fake Slack, and each Slack feature below was clicked through live. A second desk runs the same flow. An entry for the [eve Builder Challenge](https://eve.dev/challenge).
 
 ## Purpose
 
@@ -34,6 +34,17 @@ The source system makes every rule: who may approve, which checks an edit must p
 5. A person without the role is refused. A person who can't see an item gets no card for it.
 6. Every decision leaves one line: who, what, when.
 
+## In Slack
+
+Everything Steve does in Slack uses Slack's own surfaces. Buttons and commands run with no model. A model turn starts only when you write to Steve.
+
+- **The digest:** a table of what waits for you, due times in your own time zone, an **Open** button per card, and **📌 Pin**. Once nothing waits, Steve ticks the digest ✅.
+- **The card:** an embed with the item, who wrote it, a deadline bar, the desk's details, and one **Approve** per drafted answer. **Edit** opens Steve's own form, which runs the desk's checks before anything is filed. **Hold**, **Skip** and **Escalate…** sit on the card too.
+- **The Home tab** shows your queue. The **What's waiting** shortcut opens it from anywhere.
+- **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve bookmark` adds Steve to a channel's bookmarks.
+- **Link previews:** paste a card's link and Steve unfurls it. Your own DM shows the card; a channel shows only that a decision is waiting.
+- **Channel-first:** in a channel Steve answers with counts only. Cards go to each person's DM.
+
 ## Rules
 
 - **People decide.** Every write is an approval answered by a person.
@@ -60,16 +71,12 @@ Set `EVE_TELEMETRY_DISABLED=1` for eve commands to disable CLI usage telemetry.
 | Path | What it is |
 |---|---|
 | `docs/architecture.md` | The design: the parts, the rules, the two lanes, the stand-in's behaviour |
-| `contract/desk.openapi.json` | The desk contract: seven operations between Steve and any source of decisions |
+| `contract/desk.openapi.json` | The desk contract: nine operations between Steve and any source of decisions |
 | `agent/` | Steve, as an eve agent |
 | `desks/` | Made-up data for each desk |
 | `docs/plan/` | The build plan, one brief per package |
 | `docs/decisions.md` | Dated decisions |
 
-## Next action
+## Licence
 
-The project owner runs the [live Slack walkthrough](docs/run-live.md) with both made-up desks.
-
-## Publication
-
-`REPO_PROFILE.json` owns publication intent; it is local today. The licence is Apache-2.0 (`LICENSE`). Internal plans, receipts and work history stay private.
+Apache-2.0 (`LICENSE`). All data in this repository is made up.
