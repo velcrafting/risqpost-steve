@@ -85,7 +85,8 @@ installs the Slack app, enters every secret and completes the model sign-in.
    and save. Buttons do nothing until interactivity is on. Last, open
    **Slash Commands**, edit `/steve`, set the same **Request URL** and save.
    Try `/steve` in any conversation for your queue, shown only to you, and
-   `/steve time tomorrow 15:00 UTC` to show a time to everyone in their own zone.
+   `/steve time tomorrow 15:00 UTC` to show a time to everyone in their own zone. The **What's waiting** shortcut
+   (the ⚡ or + menu in the message box) opens your queue in a private window.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
    · [Bundled eve CLI reference](../node_modules/eve/docs/reference/cli/index.md#eve-dev)

@@ -18,6 +18,7 @@ import { handleSlashCommand } from "../lib/commands.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
 import { handleHomeOpened } from "../lib/home.ts";
+import { handleShortcut } from "../lib/shortcuts.ts";
 import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
 
@@ -42,6 +43,10 @@ export default slackChannel({
   // `/steve` and `/steve time`: answered through the response URL, with no model.
   async onSlashCommand(command, ctx) {
     await handleSlashCommand(command, ctx);
+  },
+  // The "What's waiting" shortcut: the queue in a private window, with no model.
+  async onShortcut(shortcut, ctx) {
+    await handleShortcut(shortcut, ctx);
   },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
