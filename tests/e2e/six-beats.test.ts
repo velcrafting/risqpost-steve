@@ -220,7 +220,7 @@ for (const scenario of scenarios) {
     assert.ok(sections(choiceMessage).includes((native ? "> " : "") + original.item.text + author));
     // One choice sits in the native card's subtext; several sit in a table, one row each.
     for (const [index, choice] of original.choices.entries()) {
-      assert.ok(sections(choiceMessage).some(line => line.split("\n").includes(index + 1 + ". " + choice.text) ||
+      assert.ok(sections(choiceMessage).some(line => line.split("\n").includes(index + 1 + ". " + choice.text) || line === choice.text ||
         (line.startsWith(index + 1 + " | ") && line.includes(choice.text))), choice.text);
     }
     const approvalClick = {

@@ -100,29 +100,25 @@ test("an overdue deadline in the table says so before the local time", () => {
 // 2026-12-02T14:00:00Z is 1796220000 seconds after the epoch.
 const dueToken = "<!date^1796220000^{date_short_pretty} at {time}|2 Dec, 14:00 UTC>, in your local time";
 
-test("a card with two choices: the native card on top, a table of answers, then More, Edit and one Approve per answer", () => {
+test("a card with two choices: the item as a native card with More and Edit, then one native card per answer with its Approve", () => {
   const drawn = drawCard(card, now);
   const message = toSlackMessage(drawn);
-  assert.deepEqual(message.blocks.map(block => block.type), ["card", "table", "actions"]);
+  assert.deepEqual(message.blocks.map(block => block.type), ["card", "card", "card"]);
   assert.deepEqual(blockLines(message.blocks), [
     "Check the quote",
     "🔴 Urgent · Due " + dueToken,
     "> Can we use the shorter lead time?\n— _Requester Q_",
-    "# | Answer",
-    "1 | Accept the estimate.",
-    "2 | Ask for a revised estimate.",
+    "1 · Answer 1",
+    "Accept the estimate.",
+    "2 · Answer 2",
+    "Ask for a revised estimate.",
   ]);
-  // The header card has no buttons of its own; the group name is gone.
-  assert.equal((message.blocks[0] as { actions?: unknown }).actions, undefined);
   assert.doesNotMatch(JSON.stringify(message.blocks), /Workshop/);
+  // Each answer card holds only its own Approve.
+  const perBlock = message.blocks.map(block => blockControls([block]).map(control => control.action_id));
+  assert.deepEqual(perBlock, [[CARD_ACTIONS.menu, CARD_ACTIONS.edit], [CARD_ACTIONS.decide], [CARD_ACTIONS.decide + ".2"]]);
 
   const row = blockControls(message.blocks);
-  assert.deepEqual(row.map(control => [control.type, control.action_id, control.text?.text]), [
-    ["button", CARD_ACTIONS.menu, "More"],
-    ["button", CARD_ACTIONS.edit, "Edit"],
-    ["button", CARD_ACTIONS.decide, "Approve 1"],
-    ["button", CARD_ACTIONS.decide + ".2", "Approve 2"],
-  ]);
   assert.equal(row[2].style, "primary");
   assert.equal(row[3].style, undefined);
   assert.deepEqual(row.map(control => decodeCardRef(control.value)), [
@@ -135,16 +131,22 @@ test("a card with two choices: the native card on top, a table of answers, then 
   assert.ok(row[2].confirm && row[3].confirm);
   assert.match(JSON.stringify(row[3].confirm), /Ask for a revised estimate/);
   assert.equal(drawn.fallbackText, "Check the quote\nUrgent · Due 2 Dec, 14:00 UTC");
+
+  // An answer's short name is its card's title.
+  const labelled = drawCard({ ...card, choices: [{ id: "a", label: "Accept", text: "Accept the estimate." }, card.choices[1]] }, now);
+  assert.equal(blockLines(labelled.blocks)[3], "1 · Accept");
 });
 
-test("an answer's short name gets its own bold column, apart from the wording", () => {
-  const labelled = drawCard({ ...card, choices: [{ id: "a", label: "Accept", text: "Accept the estimate." }, card.choices[1]] }, now);
-  assert.deepEqual(blockLines(labelled.blocks).slice(3), [
+test("in the table fallback, an answer's short name gets its own bold column, apart from the wording", () => {
+  const choices = [{ id: "a", label: "Accept", text: "Accept the estimate." }, card.choices[1]];
+  const labelled = drawCard({ ...card, choices, item: { text: "x".repeat(200) } }, now);
+  const table = labelled.blocks.find(block => block.type === "table") as unknown as
+    { rows: { type: string; text?: string; elements: { elements: { text: string; style?: unknown }[] }[] }[][] };
+  assert.deepEqual(blockLines([table as never]), [
     "# | Answer | Wording",
     "1 | Accept | Accept the estimate.",
     "2 | — | Ask for a revised estimate.",
   ]);
-  const table = labelled.blocks[1] as unknown as { rows: { elements: { elements: { style?: unknown }[] }[] }[][] };
   assert.deepEqual(table.rows[1][1].elements[0].elements[0].style, { bold: true });
   assert.equal(table.rows[1][2].elements[0].elements[0].style, undefined);
 });
@@ -192,7 +194,7 @@ test("only allowed controls show on waiting cards and no controls show on termin
 
   const waiting = drawCard({ ...card, allowed: [] }, now);
   assert.deepEqual(blockControls(waiting.blocks).map(control => control.action_id), [CARD_ACTIONS.menu]);
-  assert.equal(blockLines(waiting.blocks).at(-1), "Waiting on someone else.");
+  assert.equal(blockLines(waiting.blocks)[3], "Waiting on someone else.");
 
   for (const [state, line] of [["done", "✅ Done · Check the quote"], ["held", "⏸️ Held · Check the quote"]] as const) {
     const settled = drawCard({ ...card, state }, now);
@@ -313,8 +315,10 @@ test("every control in a card's button row has its own action ID, as Slack requi
   }
 });
 
-test("a card with several answers, or text too long for the native card, still lists its answers in a table", () => {
-  assert.deepEqual(drawCard(card, now).blocks.map(block => block.type), ["card", "table", "actions"]);
+test("answers too long for a native card, or an item too long for one, fall back to a table of answers", () => {
+  assert.deepEqual(drawCard(card, now).blocks.map(block => block.type), ["card", "card", "card"]);
+  const longAnswer = { ...card, choices: [card.choices[0], { id: "b", text: "y".repeat(201) }] };
+  assert.deepEqual(drawCard(longAnswer, now).blocks.map(block => block.type), ["card", "table", "actions"]);
   const long = { ...single, item: { ...single.item, text: "x".repeat(200) } };
   assert.deepEqual(drawCard(long, now).blocks.map(block => block.type), ["rich_text", "context", "rich_text", "table", "actions"]);
 });

@@ -370,9 +370,10 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
 
 /**
  * A waiting card. With at most one choice and text that fits, it is one native
- * card with its three buttons. Otherwise the native card (or, for long text, a
- * rich-text header) sits above a table of the choices and a row of buttons:
- * More, Edit, Approve 1, Approve 2 and so on.
+ * card with its three buttons. With more choices that fit, the item is a native
+ * card with More and Edit, and each choice is its own native card with its
+ * Approve. Otherwise the native card (or, for long text, a rich-text header)
+ * sits above a table of the choices and a row of buttons.
  */
 export function drawCard(card: DeskCard, now: Date): Drawn {
   if (card.state === "done" || card.state === "held") return drawSettled(card);
@@ -388,6 +389,26 @@ export function drawCard(card: DeskCard, now: Date): Drawn {
     const choice = card.choices.map(only => `1. ${escapeSlack(only.text)}`);
     const native = nativeCardBlock(card, now, [...facts, ...choice, ...note, ...waiting], buttons);
     if (native) return { blocks: [native], fallbackText };
+  }
+
+  // Two to ten answers that fit: the item as a native card with More and Edit,
+  // then one native card per answer, its short name as the title and its own Approve.
+  if (card.choices.length > 1 && card.choices.length <= 10) {
+    const isApprove = (button: unknown) => String((button as { action_id: string }).action_id).startsWith(CARD_ACTIONS.decide);
+    const approves = buttons.filter(isApprove);
+    const header = nativeCardBlock(card, now, [...history, ...waiting], buttons.filter(button => !isApprove(button)));
+    const answers = card.choices.map((choice, index) => {
+      const body = escapeSlack(choice.text);
+      if (body.length > 200) return null;
+      const name = choice.label?.trim() || `Answer ${index + 1}`;
+      return {
+        type: "card",
+        title: { type: "plain_text", text: cut(literal(`${index + 1} · ${name}`), 150), emoji: true },
+        body: { type: "mrkdwn", text: body },
+        ...(approves[index] ? { actions: [approves[index]] } : {}),
+      } as SlackBlock;
+    });
+    if (header && answers.every(Boolean)) return { blocks: [header, ...answers as SlackBlock[]], fallbackText };
   }
 
   const blocks: SlackBlock[] = [];
