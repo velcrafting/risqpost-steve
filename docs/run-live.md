@@ -87,7 +87,10 @@ installs the Slack app, enters every secret and completes the model sign-in.
    Try `/steve` in any conversation for your queue, shown only to you, and
    `/steve time tomorrow 15:00 UTC` to show a time to everyone in their own zone. For
    `/steve bookmark`, set `SLACK_APP_ID` in `.env.local` to the app ID from **Basic Information**
-   (it is not a secret). When the manifest adds a scope, Slack asks you to reinstall the app. The **What's waiting** shortcut
+   (it is not a secret). When the manifest adds a scope, Slack asks you to reinstall the app.
+   For Steve's own Edit form, set the **Interactivity** Request URL to
+   `https://<tunnel-host>/eve/v1/slack-forms` instead, set `STEVE_EDIT_FORM=1` in `.env.local`
+   and restart eve. That route passes every other click on to `/eve/v1/slack`. The **What's waiting** shortcut
    (the ⚡ or + menu in the message box) opens your queue in a private window.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)

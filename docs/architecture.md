@@ -66,6 +66,8 @@ eve has no hook for a custom modal's submission: `view_submission` reaches only 
 3. Steve calls `desk__checkEdit`. If a check fails, he says which one, in the desk's words, and asks again.
 4. When the checks pass, Steve proposes `desk__decideCard` with the text. The person approves.
 
+**Steve's own Edit form (map P14, decision 70).** When the owner turns it on, Slack's interactivity reaches Steve's own route, `agent/channels/slack-forms.ts`, first. It checks Slack's signature, answers the Edit form itself, and passes every other request unchanged to eve's Slack route. In a DM, **Edit** then opens a form with the first drafted answer. On submit Steve calls `checkEdit`, shows any failed check in the form in the desk's words, and calls `decideCard` with the text only when every check passes. The submit is the person's approval. No model runs. Without the form, or outside a DM, the conversation lane above takes the edit.
+
 ### The digest (beat 1)
 
 `agent/schedules/digest.ts` runs on a cron and calls `sendDigests`: one `listDigests` call, then for each actor one `listWaiting` call and one direct message. No model. The desk decides who has something waiting; Steve never keeps a list of people.

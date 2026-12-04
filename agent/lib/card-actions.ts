@@ -16,7 +16,7 @@ export const CARD_ACTIONS = {
   open: "steve.card.open",
   /** Decide with a drafted choice. */
   decide: "steve.card.decide",
-  /** Start an edit. Hands over to the conversation lane. */
+  /** Start an edit: Steve's own form (map P14), or the conversation lane. */
   edit: "steve.card.edit",
   hold: "steve.card.hold",
   skip: "steve.card.skip",
@@ -166,7 +166,7 @@ async function refreshCard(slack: SlackHandle, messageTs: string, actor: string,
 export async function handleCardAction(
   action: SlackInteractionAction,
   ctx: SlackInteractionContext,
-  startEdit?: (ctx: SlackInteractionContext, cardId: string, version: string) => Promise<unknown>,
+  startEdit?: (ctx: SlackInteractionContext, ref: CardRef, action: SlackInteractionAction) => Promise<unknown>,
 ): Promise<boolean> {
   const { slack } = ctx;
   const kinds = Object.keys(CARD_ACTIONS) as (keyof typeof CARD_ACTIONS)[];
@@ -219,8 +219,13 @@ export async function handleCardAction(
       return true;
     }
     try {
-      await startEdit(ctx, cardId, version);
-      logOutcome("edit_started");
+      const started = await startEdit(ctx, ref, action);
+      if (started === "not_editable") {
+        logOutcome("not_editable");
+        await tellClicker("This card changed or no longer waits on you. Open it again.");
+      } else {
+        logOutcome(started === "form_opened" ? "form_opened" : "edit_started");
+      }
     } catch {
       logOutcome("delivery_failed");
       await tellClicker("Steve could not start the edit. Try again.");
@@ -318,8 +323,24 @@ export async function handleCardAction(
   }
 
   logOutcome(receipt.outcome);
-  // The card leaves this person's hands: it shrinks to one line.
   const choiceNumber = Number(/^Approve (\d+)$/.exec(action.label ?? "")?.[1]) || undefined;
+  await finishSettle(slack, {
+    actor, userId, cardId, version, messageTs, receipt,
+    line: settledLine(receipt, kind === "decide" ? choiceNumber : undefined),
+    threadTs: ref.cardTs ?? (slack.threadTs || messageTs), digestTs,
+  });
+  return true;
+}
+
+/**
+ * After the desk records an action: the card shrinks to one line, the receipt
+ * goes in its thread, and a cleared digest gets its tick. The Edit form uses it too.
+ */
+export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, version, messageTs, receipt, line, threadTs, digestTs }: {
+  actor: string; userId: string; cardId: string; version: string; messageTs: string;
+  receipt: Receipt; line: string; threadTs: string; digestTs?: string;
+}) {
+  // The card leaves this person's hands: it shrinks to one line.
   let title = "";
   let latest = version;
   try {
@@ -327,16 +348,14 @@ export async function handleCardAction(
   } catch {
     // The card may be out of this person's sight now; the line still records the action.
   }
-  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" },
-    settledLine(receipt, kind === "decide" ? choiceNumber : undefined));
+  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line);
   const refresh = await updateMessage(slack, messageTs, settled) ? "updated" : "failed";
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
-  const sent = await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
+  const sent = await sendInThread(slack, threadTs, drawReceipt({ ...receipt, next: null }));
   if (refresh === "failed" || !sent) {
-    await tellClicker("The desk recorded your action. Steve could not finish updating Slack.");
+    await sendPrivately(slack, userId, drawRefusal("The desk recorded your action. Steve could not finish updating Slack."));
   }
   await tickClearedDigest(slack, actor, digestTs);
-  return true;
 }
 
 /**

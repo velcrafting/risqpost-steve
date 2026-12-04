@@ -10,6 +10,7 @@ export function signSlackAction(signingSecret: string, {
   value,
   selectedOptionValue,
   label,
+  triggerId,
 }: {
   teamId?: string;
   userId?: string;
@@ -21,9 +22,12 @@ export function signSlackAction(signingSecret: string, {
   selectedOptionValue?: string;
   /** The button's text, as Slack sends it. */
   label?: string;
+  /** Slack's trigger for opening a form, valid for three seconds. */
+  triggerId?: string;
 }) {
   const payload = {
     type: "block_actions",
+    ...(triggerId !== undefined && { trigger_id: triggerId }),
     team: { id: teamId },
     user: { id: userId },
     channel: { id: channelId },
