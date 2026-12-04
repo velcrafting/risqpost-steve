@@ -138,6 +138,29 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date): Dra
   return { blocks, fallbackText: fallback.join("\n") };
 }
 
+/** A deadline nudge: each card due in about an hour, with Open beside it. */
+export function drawNudge(cards: CardSummary[]): Drawn {
+  const blocks: SlackBlock[] = [];
+  for (const { id, version, title, priority, due_at } of cards) {
+    blocks.push(
+      {
+        type: "section",
+        text: { type: "plain_text", text: literal(title.trim() ? title : "Decision"), emoji: false },
+        accessory: {
+          type: "button", action_id: CARD_ACTIONS.open, text: plain("Open"),
+          value: encodeCardRef({ cardId: id, version }),
+        },
+      },
+      context(`⏰ ${priority === "urgent" ? "🔴 Urgent · " : ""}Due in about an hour: ${due_at ? localTime(due_at) : "time unknown"}`),
+    );
+  }
+  const first = cards[0];
+  const fallbackText = cards.length === 1 && first.due_at
+    ? `Due in about an hour: ${escapeSlack(first.title)} (${utcTime(first.due_at)})`
+    : `${cards.length} cards are due in about an hour.`;
+  return { blocks, fallbackText };
+}
+
 /** How a settled card reads for the person who settled it. */
 export function settledLine(receipt: Receipt, choiceNumber?: number): string {
   const next = receipt.next ? ` · now with ${receipt.next.display_name}` : "";
