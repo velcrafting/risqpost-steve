@@ -1,10 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { ACTOR_HEADER } from "../agent/lib/actor.ts";
 import { CARD_PAGE_PATH, createDesk, DeskError, type ActorMap, type Fixture } from "./desk.ts";
+import type { DeskLog, LogStore } from "./store.ts";
 
 type StandinOptions = {
   fixture: Fixture;
@@ -13,16 +14,94 @@ type StandinOptions = {
   now?: () => number;
   /** The stand-in's public address, for card links (map P13). */
   publicUrl?: string;
+  /** Hosted only: where accepted writes are kept, so a restart doesn't undo them. */
+  store?: LogStore;
 };
+
+/** Role switches go here: a stand-in route, not part of the desk contract. */
+export const ROLE_PATH = "/standin/actors";
 
 function problem(status: number, code: DeskError["problem"]["code"], message: string) {
   return Response.json({ code, message }, { status });
 }
 
-export function createStandin({ fixture, actors, token, now, publicUrl }: StandinOptions) {
+export function createStandin({ fixture, actors, token, now = Date.now, publicUrl, store }: StandinOptions) {
   if (!token.trim()) throw new Error("Set DESK_TOKEN before starting the stand-in.");
   const expected = Buffer.from(token);
-  const desk = createDesk(fixture, now, { publicUrl });
+  // While a log replays, the desk's clock reads each write's own time.
+  let replayClock: number | undefined;
+  const clock = () => replayClock ?? now();
+  let replayId: string | undefined;
+  const newId = () => replayId ?? randomUUID();
+  let desk = createDesk(fixture, clock, { publicUrl, newId });
+  const people = new Map(fixture.people.map((person) => [person.id, person]));
+  let log: DeskLog | null = null;
+  let tag: string | null = null;
+
+  function replay(next: DeskLog) {
+    replayClock = next.started_at;
+    const fresh = createDesk(fixture, clock, { publicUrl, newId });
+    for (const write of next.writes) {
+      const person = people.get(write.person);
+      if (!person) continue;
+      replayClock = write.at;
+      replayId = write.receipt;
+      try {
+        fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
+      } catch {
+        // The fixture changed since this write; skip it.
+      }
+    }
+    replayClock = undefined;
+    replayId = undefined;
+    desk = fresh;
+    log = next;
+  }
+
+  /** Catch up with the store: replay when someone else saved since. */
+  async function sync(): Promise<void> {
+    if (!store) return;
+    const loaded = await store.load();
+    if (loaded) {
+      if (loaded.tag !== tag) {
+        tag = loaded.tag;
+        replay(loaded.log);
+      }
+      return;
+    }
+    const started: DeskLog = { version: 1, started_at: now(), actors: {}, writes: [] };
+    const saved = await store.save(started, null);
+    if (saved === null) return sync();
+    tag = saved;
+    replay(started);
+  }
+
+  /** Append to the log and save; on a race, catch up and try once more. */
+  async function record<T>(change: (log: DeskLog, result: T) => void, apply: () => T): Promise<T> {
+    if (!store) return apply();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await sync();
+      const result = apply();
+      const next = structuredClone(log!);
+      change(next, result);
+      let saved: string | null;
+      try {
+        saved = await store.save(next, tag);
+      } catch (error) {
+        tag = null; // The desk ran ahead of the log: replay on the next request.
+        throw error;
+      }
+      if (saved !== null) {
+        tag = saved;
+        log = next;
+        return result;
+      }
+    }
+    throw new DeskError(503, { code: "invalid_request", message: "The desk was busy. Try again." });
+  }
+
+  const actorMap = (): ActorMap => ({ ...(typeof actors === "function" ? actors() : actors), ...(log?.actors ?? localRoles) });
+  const localRoles: Record<string, string> = {};
 
   async function handle(request: Request): Promise<Response> {
     // A card's own page is public and shows nothing from the card: the decision lives in Slack.
@@ -39,13 +118,23 @@ export function createStandin({ fixture, actors, token, now, publicUrl }: Standi
     }
 
     try {
+      await sync();
       const path = new URL(request.url).pathname;
-      const actorMap = typeof actors === "function" ? actors() : actors;
+      if (request.method === "PUT" && path === ROLE_PATH) {
+        const body: unknown = await request.json().catch(() => undefined);
+        const { actor, person } = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+        if (typeof actor !== "string" || typeof person !== "string" || !people.has(person)) {
+          return problem(422, "invalid_request", "Send an actor and a fixture person id.");
+        }
+        await record((next) => { next.actors[actor] = person; }, () => { localRoles[actor] = person; });
+        return Response.json({ actor, person, display_name: people.get(person)!.display_name });
+      }
+      const map = actorMap();
       if (request.method === "GET" && path === "/v1/digests") {
-        return Response.json({ digests: desk.listDigests(actorMap) });
+        return Response.json({ digests: desk.listDigests(map) });
       }
       const actor = request.headers.get(ACTOR_HEADER) ?? "";
-      const person = desk.identify(actor, actorMap);
+      const person = desk.identify(actor, map);
       if (request.method === "GET" && path === "/v1/waiting") {
         return Response.json({ cards: desk.listWaiting(person) });
       }
@@ -68,7 +157,13 @@ export function createStandin({ fixture, actors, token, now, publicUrl }: Standi
           const body: unknown = await request.json().catch(() => undefined);
           if (operation === "checks") return Response.json(desk.checkEdit(person, id, body));
           const key = request.headers.get("idempotency-key");
-          return Response.json(desk.write(actor, person, id, operation, key, body));
+          const at = now();
+          return Response.json(await record(
+            (next, receipt) => {
+              next.writes.push({ at, actor, person: person.id, card: id, operation, key, body, receipt: receipt.id });
+            },
+            () => desk.write(actor, person, id, operation, key, body),
+          ));
         }
       }
       return problem(404, "not_found", "This operation was not found.");

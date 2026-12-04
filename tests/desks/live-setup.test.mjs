@@ -103,7 +103,8 @@ test("the Slack manifest carries Steve's identity within Slack's limits", () => 
 });
 
 test("the environment example documents all runtime variables without values", () => {
-  const required = new Set(["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET", "EVE_TELEMETRY_DISABLED"]);
+  // eve reads the Slack secrets and, when hosted, the model key (decision 74) itself.
+  const required = new Set(["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET", "ANTHROPIC_API_KEY", "EVE_TELEMETRY_DISABLED"]);
   for (const path of ["agent", "standin", "scripts"].flatMap(filesUnder)) {
     const source = readFileSync(join(root, path), "utf8");
     for (const [, key] of source.matchAll(/\bprocess\.env\.([A-Z][A-Z0-9_]*)\b/g)) required.add(key);

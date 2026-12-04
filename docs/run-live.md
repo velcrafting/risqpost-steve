@@ -121,6 +121,32 @@ node --env-file=.env.local standin/as.mjs p-reviewer
 node --env-file=.env.local scripts/digest-now.mjs
 ```
 
+## Run Steve on Vercel (always on)
+
+Decision 74 hosts Steve and the stand-in in one Vercel project, so Steve keeps
+working while your computer sleeps. The walkthroughs below work the same way.
+
+1. Import this repository as a Vercel project and keep the defaults (build
+   command `pnpm run build`). Every push to `main` deploys to production.
+2. Under **Storage**, create a **Blob** store with **private** access and connect
+   it to the project. The stand-in keeps its log there.
+3. **Owner only — secrets.** Under **Settings → Environment Variables**, add
+   `ANTHROPIC_API_KEY`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET` and a new
+   `DESK_TOKEN` as sensitive variables for Production.
+4. Add the plain settings for Production: `STEVE_HOST_STANDIN=1`,
+   `DESK_URL=https://<domain>/eve/v1/desk`,
+   `STANDIN_PUBLIC_URL=https://<domain>/eve/v1/`, `STANDIN_ACTORS` (the JSON from
+   your `standin/actors.local.json`), `SLACK_APP_ID` and `STEVE_EDIT_FORM=1`.
+   Redeploy, then check `https://<domain>/eve/v1/health`.
+5. In Slack app settings, change every Request URL from the tunnel host to the
+   production domain: events and the `/steve` command to `/eve/v1/slack`,
+   interactivity to `/eve/v1/slack-forms`. In **App Manifest**, replace the
+   unfurl domain with the production domain, save and reinstall the app.
+6. For role switches and fresh digests from your computer, set `DESK_URL` in
+   `.env.local` to the hosted address and use the same `DESK_TOKEN`; the role
+   switch then changes the hosted desk. Card links are
+   `https://<domain>/eve/v1/desk/cards/<id>`. Digests also go out on Steve's schedule.
+
 ## risqpost desk
 
 1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with

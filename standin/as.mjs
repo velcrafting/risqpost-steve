@@ -4,9 +4,37 @@ import { actorFromPrincipal } from "../agent/lib/actor.ts";
 const actor = actorFromPrincipal(process.env.STEVE_DEMO_ACTOR);
 const [personId, ...extra] = process.argv.slice(2);
 
-function switchRole() {
+/** A hosted desk (decision 74) keeps role switches in its own log. */
+function hostedDesk() {
+  try {
+    const url = new URL(process.env.DESK_URL ?? "");
+    return ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ? null : url;
+  } catch {
+    return null;
+  }
+}
+
+async function switchHostedRole(desk) {
+  let response;
+  try {
+    response = await fetch(new URL("standin/actors", desk.href.replace(/\/?$/, "/")), {
+      method: "PUT",
+      headers: { authorization: `Bearer ${process.env.DESK_TOKEN ?? ""}`, "content-type": "application/json" },
+      body: JSON.stringify({ actor, person: personId }),
+    });
+  } catch {
+    return "Could not reach the hosted desk. Check DESK_URL.";
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) return body.message ?? `The hosted desk refused the switch (${response.status}).`;
+  console.log(`You are now ${body.display_name} (${body.person}) on the hosted desk.`);
+}
+
+async function switchRole() {
   if (!personId || extra.length) return "Usage: node standin/as.mjs <person id>";
   if (!actor) return "Set STEVE_DEMO_ACTOR to a Slack workspace and user identity.";
+  const desk = hostedDesk();
+  if (desk) return switchHostedRole(desk);
 
   const fixturePath = process.env.STANDIN_FIXTURE ??
     new URL("../desks/risqpost/fixtures/desk.json", import.meta.url);
@@ -53,7 +81,7 @@ function switchRole() {
   console.log(`You are now ${person.display_name} (${person.id}).`);
 }
 
-const error = switchRole();
+const error = await switchRole();
 if (error) {
   console.error(error);
   process.exitCode = 1;

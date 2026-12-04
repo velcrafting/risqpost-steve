@@ -89,14 +89,20 @@ function objectBody(value: unknown, keys: string[]): Record<string, unknown> {
 }
 
 /** Where the desk's own card pages live, such as https://desk.example. Without it, cards have no link. */
-export type DeskOptions = { publicUrl?: string };
+export type DeskOptions = {
+  publicUrl?: string;
+  /** Receipt ids; a replay passes the logged ones so receipts keep their ids. */
+  newId?: () => string;
+};
 
 /** The stand-in's card page path. Only the desk knows this format; Steve asks `resolveLink`. */
 export const CARD_PAGE_PATH = "/desk/cards/";
 
-export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl }: DeskOptions = {}) {
+export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl, newId = randomUUID }: DeskOptions = {}) {
   const base = publicUrl ? new URL(publicUrl) : undefined;
-  const cardLink = (id: string) => base ? new URL(CARD_PAGE_PATH + encodeURIComponent(id), base).href : undefined;
+  // Card pages sit under the public address's own path, so a hosted desk can live under a prefix.
+  const pagePrefix = (base?.pathname.replace(/\/?$/, "") ?? "") + CARD_PAGE_PATH;
+  const cardLink = (id: string) => base ? new URL(pagePrefix + encodeURIComponent(id), base).href : undefined;
   const people = new Map(fixture.people.map((person) => [person.id, person]));
   const groups = new Map(fixture.groups.map((group) => [group.id, group]));
   const checks = new Map(fixture.checks.map((check) => [check.id, check]));
@@ -300,7 +306,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
 
     const at = new Date(now()).toISOString();
     const receipt: Receipt = {
-      id: randomUUID(),
+      id: newId(),
       card_id: id,
       action,
       outcome,
@@ -370,8 +376,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       } catch {
         throw notFound();
       }
-      if (!base || url.origin !== base.origin || !url.pathname.startsWith(CARD_PAGE_PATH)) throw notFound();
-      const id = decodeURIComponent(url.pathname.slice(CARD_PAGE_PATH.length));
+      if (!base || url.origin !== base.origin || !url.pathname.startsWith(pagePrefix)) throw notFound();
+      const id = decodeURIComponent(url.pathname.slice(pagePrefix.length));
       return { card_id: visibleCard(person, id).summary.id };
     },
     checkEdit(person: FixturePerson, id: string, value: unknown) {

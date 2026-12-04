@@ -35,7 +35,9 @@ async function call<T>({ method, path, actor, body, idempotencyKey }: Call): Pro
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const response = await fetch(new URL(path, deskUrl()), {
+  // Relative to the desk's address, so a desk can live under a path prefix.
+  const base = deskUrl().replace(/\/?$/, "/");
+  const response = await fetch(new URL(path.replace(/^\//, ""), base), {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
