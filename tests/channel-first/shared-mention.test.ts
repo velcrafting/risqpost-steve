@@ -72,3 +72,9 @@ test("Open clicked in a shared conversation sends the card to the clicker's DM, 
   ]);
   assert.equal(steve.calls[2].body.text, "Sent to your DM.");
 });
+
+test("a DM still starts a conversation turn now that Steve also handles other events", async t => {
+  const steve = await startSteve(t);
+  await steve.event({ type: "message", channel_type: "im", channel: "DUREVIEW", user: "UREVIEW", ts: "1796220120.000007", text: "hello" });
+  assert.equal(steve.turns.length, 1);
+});

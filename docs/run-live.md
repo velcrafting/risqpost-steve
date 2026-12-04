@@ -79,8 +79,8 @@ installs the Slack app, enters every secret and completes the model sign-in.
    The manifest carries no URLs. Once the tunnel runs, in Slack app settings:
    open **Event Subscriptions**, turn it on, set the **Request URL** to
    `https://<tunnel-host>/eve/v1/slack` and wait for Slack to verify it.
-   Under **Subscribe to bot events**, add exactly `app_mention` and
-   `message.im`, then save. Slack may ask you to reinstall the app. Then open
+   Under **Subscribe to bot events**, add exactly `app_mention`,
+   `message.im` and `app_home_opened` (for the Home tab), then save. Slack may ask you to reinstall the app. Then open
    **Interactivity & Shortcuts**, turn it on, set the same **Request URL**,
    and save. Buttons do nothing until interactivity is on.
    Open **Steve** → **Messages** in Slack for the walkthrough.
