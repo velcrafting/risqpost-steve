@@ -217,9 +217,11 @@ for (const scenario of scenarios) {
     // characters that need escaping. Otherwise the rich-text layout shows it literally.
     const native = isNative(choiceMessage);
     const author = original.item.author ? (native ? "\n— _" + original.item.author + "_" : "\n— " + original.item.author) : "";
-    for (const text of [(native ? "> " : "") + original.item.text + author,
-      original.choices.map((choice, index) => index + 1 + ". " + choice.text).join("\n")]) {
-      assert.ok(sections(choiceMessage)?.includes(text));
+    assert.ok(sections(choiceMessage).includes((native ? "> " : "") + original.item.text + author));
+    // One choice sits in the native card's subtext; several sit in a table, one row each.
+    for (const [index, choice] of original.choices.entries()) {
+      assert.ok(sections(choiceMessage).some(line => line.startsWith(index + 1 + ". ") || line.startsWith(index + 1 + " | ")
+        ? line.includes(choice.text) : false), choice.text);
     }
     const approvalClick = {
       ...control(choiceMessage, "decide", { cardId: choice, version: "1", choiceId: "a" }), userId: first,
@@ -266,29 +268,18 @@ for (const scenario of scenarios) {
 
     // 4. Send the selected reason, then open the reassigned card with a fresh channel.
     const escalationMessage = await open(digest, escalation, first, "1");
-    const escalateOption = encodeMoreRef({ cardId: escalation, version: "1", action: "escalate" });
     const where = { channelId: escalationMessage.body.channel as string, userId: first };
-    let pickerStart: number;
-    if (isNative(escalationMessage)) {
-      // More opens a private menu; its Escalate… button names the card message.
-      const more = control(escalationMessage, "menu", { cardId: escalation, version: "1" });
-      const menuStart = h.calls.length;
-      assert.equal(await click({ ...more, userId: first }), 200);
-      const [menu] = h.calls.slice(menuStart).filter(({ method, body }) => method === "chat.postEphemeral" && body.user === first);
-      assert.ok(menu);
-      const option = interactive(menu.body).find(element =>
-        element.value === encodeMoreRef({ cardId: escalation, version: "1", action: "escalate", cardTs: escalationMessage.ts }));
-      assert.ok(option, "Missing Escalate… in the More menu");
-      pickerStart = h.calls.length;
-      assert.equal(await click({ actionId: option.action_id, value: option.value, messageTs: "1796220000.999998", ...where }), 200);
-    } else {
-      const menu = interactive(escalationMessage.body).find(element => element.action_id === CARD_ACTIONS.more);
-      assert.ok(menu?.options?.some(option => option.value === escalateOption));
-      pickerStart = h.calls.length;
-      assert.equal(await click({
-        actionId: CARD_ACTIONS.more, selectedOptionValue: escalateOption, messageTs: escalationMessage.ts, ...where,
-      }), 200);
-    }
+    // More opens a private menu; its Escalate… button names the card message.
+    const more = control(escalationMessage, "menu", { cardId: escalation, version: "1" });
+    const menuStart = h.calls.length;
+    assert.equal(await click({ ...more, userId: first }), 200);
+    const [menu] = h.calls.slice(menuStart).filter(({ method, body }) => method === "chat.postEphemeral" && body.user === first);
+    assert.ok(menu);
+    const option = interactive(menu.body).find(element =>
+      element.value === encodeMoreRef({ cardId: escalation, version: "1", action: "escalate", cardTs: escalationMessage.ts }));
+    assert.ok(option, "Missing Escalate… in the More menu");
+    const pickerStart = h.calls.length;
+    assert.equal(await click({ actionId: option.action_id, value: option.value, messageTs: "1796220000.999998", ...where }), 200);
     const [picker] = h.calls.slice(pickerStart).filter(({ method, body }) =>
       method === "chat.postEphemeral" && body.user === first);
     assert.ok(picker);

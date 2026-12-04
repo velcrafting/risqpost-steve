@@ -100,52 +100,48 @@ test("an overdue deadline in the table says so before the local time", () => {
 // 2026-12-02T14:00:00Z is 1796220000 seconds after the epoch.
 const dueToken = "<!date^1796220000^{date_short_pretty} at {time}|2 Dec, 14:00 UTC>, in your local time";
 
-test("calm card: bold title, one status line, quoted item, numbered choices, one button row", () => {
+test("a card with two choices: the native card on top, a table of answers, then More, Edit and one Approve per answer", () => {
   const drawn = drawCard(card, now);
   const message = toSlackMessage(drawn);
-  assert.deepEqual(message.blocks.map(block => block.type),
-    ["rich_text", "context", "rich_text", "rich_text", "actions"]);
+  assert.deepEqual(message.blocks.map(block => block.type), ["card", "table", "actions"]);
   assert.deepEqual(blockLines(message.blocks), [
     "Check the quote",
     "🔴 Urgent · Due " + dueToken,
-    "Can we use the shorter lead time?\n— Requester Q",
-    "1. Accept the estimate.\n2. Ask for a revised estimate.",
+    "> Can we use the shorter lead time?\n— _Requester Q_",
+    "# | Answer",
+    "1 | Accept the estimate.",
+    "2 | Ask for a revised estimate.",
   ]);
-  // The title is bold, the item is a quote, the choices an ordered list. The group name is gone.
-  const [title, , quote, list] = message.blocks as any[];
-  assert.deepEqual(title.elements[0].elements[0].style, { bold: true });
-  assert.equal(quote.elements[0].type, "rich_text_quote");
-  assert.equal(list.elements[0].style, "ordered");
+  // The header card has no buttons of its own; the group name is gone.
+  assert.equal((message.blocks[0] as { actions?: unknown }).actions, undefined);
   assert.doesNotMatch(JSON.stringify(message.blocks), /Workshop/);
 
   const row = blockControls(message.blocks);
   assert.deepEqual(row.map(control => [control.type, control.action_id, control.text?.text]), [
+    ["button", CARD_ACTIONS.menu, "More"],
+    ["button", CARD_ACTIONS.edit, "Edit"],
     ["button", CARD_ACTIONS.decide, "Approve 1"],
     ["button", CARD_ACTIONS.decide + ".2", "Approve 2"],
-    ["button", CARD_ACTIONS.edit, "Edit"],
-    ["overflow", CARD_ACTIONS.more, undefined],
   ]);
-  assert.equal(row[0].style, "primary");
-  assert.equal(row[1].style, undefined);
-  assert.deepEqual(row.slice(0, 3).map(control => decodeCardRef(control.value)), [
+  assert.equal(row[2].style, "primary");
+  assert.equal(row[3].style, undefined);
+  assert.deepEqual(row.map(control => decodeCardRef(control.value)), [
+    { cardId: "c-1", version: "2" },
+    { cardId: "c-1", version: "2" },
     { cardId: "c-1", version: "2", choiceId: "a" },
     { cardId: "c-1", version: "2", choiceId: "b" },
-    { cardId: "c-1", version: "2" },
   ]);
   // Approve asks once before it files.
-  assert.ok(row[0].confirm && row[1].confirm);
-  assert.match(JSON.stringify(row[0].confirm), /Accept the estimate/);
-
-  const options = row[3].options!;
-  assert.deepEqual(options.map(option => option.text.text), ["Why it matters", "Hold", "Skip", "Escalate…"]);
-  assert.deepEqual(options.map(option => decodeMoreRef(option.value)), [
-    { cardId: "c-1", version: "2", action: "why" },
-    { cardId: "c-1", version: "2", action: "hold" },
-    { cardId: "c-1", version: "2", action: "skip" },
-    { cardId: "c-1", version: "2", action: "escalate" },
-  ]);
-  assert.ok(options.every(option => option.value.length <= 150));
+  assert.ok(row[2].confirm && row[3].confirm);
+  assert.match(JSON.stringify(row[3].confirm), /Ask for a revised estimate/);
   assert.equal(drawn.fallbackText, "Check the quote\nUrgent · Due 2 Dec, 14:00 UTC");
+});
+
+test("an answer's label leads its row in bold", () => {
+  const labelled = drawCard({ ...card, choices: [{ id: "a", label: "Accept", text: "Accept the estimate." }, card.choices[1]] }, now);
+  assert.equal(blockLines(labelled.blocks)[4], "1 | Accept: Accept the estimate.");
+  const table = labelled.blocks[1] as unknown as { rows: { elements: { elements: { style?: unknown }[] }[] }[][] };
+  assert.deepEqual(table.rows[1][1].elements[0].elements[0].style, { bold: true });
 });
 
 test("every time on a card is a local-time token followed by ', in your local time'", () => {
@@ -162,18 +158,13 @@ test("every time on a card is a local-time token followed by ', in your local ti
   }
 });
 
-test("a hand-off note is its own quiet line, and View original appears only for an https link", () => {
-  const drawn = drawCard({
-    ...card, history_note: "Sent for a second review.", item: { ...card.item, link: "https://desk.invalid/c-1" },
-  }, now);
-  assert.equal(blockLines(drawn.blocks)[2], "Sent for a second review.");
-  const options = blockControls(drawn.blocks).at(-1)!.options!;
-  assert.deepEqual(options[1], {
-    text: { type: "plain_text", text: "View original", emoji: true },
-    value: '{"c":"c-1","v":"2","a":"original"}',
-    url: "https://desk.invalid/c-1",
-  });
-  const unsafe = drawCard({ ...card, item: { ...card.item, link: "javascript:alert(1)" } }, now);
+test("a hand-off note is the header's quiet line, and View original appears only for an https link", () => {
+  const drawn = drawCard({ ...card, history_note: "Sent for a second review." }, now);
+  assert.equal(blockLines(drawn.blocks)[3], "Sent for a second review.");
+  const linked = drawMoreMenu({ ...card, item: { ...card.item, link: "https://desk.invalid/c-1" } }, "1.2");
+  const original = blockControls(linked.blocks).find(button => button.text?.text === "View original");
+  assert.equal(original?.url, "https://desk.invalid/c-1");
+  const unsafe = drawMoreMenu({ ...card, item: { ...card.item, link: "javascript:alert(1)" } }, "1.2");
   assert.ok(!JSON.stringify(unsafe.blocks).includes("View original"));
 });
 
@@ -192,11 +183,10 @@ test("only allowed controls show on waiting cards and no controls show on termin
   const decideOnly = drawCard({ ...card, allowed: ["decide"] }, now);
   const decideRow = blockControls(decideOnly.blocks);
   assert.deepEqual(decideRow.map(control => control.action_id),
-    [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.more]);
-  assert.deepEqual(decideRow[2].options!.map(option => option.text.text), ["Why it matters"]);
+    [CARD_ACTIONS.menu, CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2"]);
 
   const waiting = drawCard({ ...card, allowed: [] }, now);
-  assert.deepEqual(blockControls(waiting.blocks).map(control => control.action_id), [CARD_ACTIONS.more]);
+  assert.deepEqual(blockControls(waiting.blocks).map(control => control.action_id), [CARD_ACTIONS.menu]);
   assert.equal(blockLines(waiting.blocks).at(-1), "Waiting on someone else.");
 
   for (const [state, line] of [["done", "✅ Done · Check the quote"], ["held", "⏸️ Held · Check the quote"]] as const) {
@@ -237,28 +227,28 @@ test("time left rounds down to whole minutes or hours and distinguishes now and 
   assert.equal(timeLeft("2026-12-02T11:49:01Z", now), "overdue by 10 minutes");
 });
 
-test("desk text stays literal: rich text for the card, escaped mrkdwn for notes and notifications", () => {
-  const drawn = drawCard({
-    ...card,
-    title: "Quote <A> & <B>",
-    item: { text: "<!channel> <@U123> @here @everyone @CHANNEL & *urgent*" },
-    history_note: "<!here> moved by *someone*",
-  }, now);
+test("desk text stays literal in plain text and rich text, and escaped in mrkdwn", () => {
+  const item = { text: "<!channel> <@U123> @here @everyone @CHANNEL & *urgent*" };
+  const drawn = drawCard({ ...card, title: "Quote <A> & <B>", item, history_note: "<!here> moved by *someone*" }, now);
   const message = toSlackMessage(drawn);
-  // rich_text shows characters as written; only broadcast words are broken.
+  // The title is plain text, shown as written.
   assert.equal(blockLines(message.blocks)[0], "Quote <A> & <B>");
-  assert.equal(blockLines(message.blocks)[3],
-    "<!channel> <@U123> @\u200bhere @\u200beveryone @\u200bCHANNEL & *urgent*");
-  assert.equal(blockLines(message.blocks)[2], "&lt;!here&gt; moved by *someone*");
+  assert.equal(blockLines(message.blocks)[2],
+    "> &lt;!channel&gt; &lt;@U123&gt; @\u200bhere @\u200beveryone @\u200bCHANNEL &amp; *urgent*");
+  assert.equal(blockLines(message.blocks)[3], "&lt;!here&gt; moved by *someone*");
   assert.equal(message.mrkdwn, false);
   assert.equal(message.text, "Quote &lt;A&gt; &amp; &lt;B&gt;\nUrgent · Due 2 Dec, 14:00 UTC");
   // No desk text reaches a mrkdwn field unescaped.
-  for (const block of message.blocks) {
-    if (block.type !== "context") continue;
-    for (const { text } of block.elements as { text: string }[]) {
-      assert.doesNotMatch(text.replace(/<!date\^[^>]+>/g, ""), /<|>/);
-    }
+  const header = message.blocks[0] as Record<string, { type: string; text: string }>;
+  for (const part of ["subtitle", "body", "subtext"]) {
+    assert.equal(header[part].type, "mrkdwn");
+    assert.doesNotMatch(header[part].text.replace(/<!date\^[^>]+>/g, ""), /<|>(?! )/);
   }
+
+  // Text too long for the native card keeps the rich-text header, which shows it literally.
+  const long = drawCard({ ...card, item: { text: item.text + " " + "x".repeat(200) } }, now);
+  assert.equal(long.blocks[0].type, "rich_text");
+  assert.ok(blockLines(long.blocks)[2].startsWith("<!channel> <@U123> @\u200bhere @\u200beveryone @\u200bCHANNEL & *urgent*"));
 });
 
 test("receipts and refusals keep the desk's wording", () => {
@@ -318,10 +308,10 @@ test("every control in a card's button row has its own action ID, as Slack requi
   }
 });
 
-test("a card that doesn't fit the native card keeps the rich-text layout", () => {
-  assert.equal(drawCard(card, now).blocks[0].type, "rich_text"); // two choices
+test("a card with several answers, or text too long for the native card, still lists its answers in a table", () => {
+  assert.deepEqual(drawCard(card, now).blocks.map(block => block.type), ["card", "table", "actions"]);
   const long = { ...single, item: { ...single.item, text: "x".repeat(200) } };
-  assert.equal(drawCard(long, now).blocks[0].type, "rich_text");
+  assert.deepEqual(drawCard(long, now).blocks.map(block => block.type), ["rich_text", "context", "rich_text", "table", "actions"]);
 });
 
 test("a native card only someone else can act on says so and offers only More", () => {
