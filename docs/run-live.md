@@ -11,7 +11,7 @@ installs the Slack app, enters every secret and completes the model sign-in.
 2. In [Slack app settings](https://api.slack.com/apps), choose **Create New
    App** → **From a manifest**, select the test workspace and paste
    [slack/manifest.json](../slack/manifest.json) as JSON. Install the app in that
-   workspace. Keep the four bot scopes from the manifest. The two events are added in step 6.
+   workspace. Keep the five bot scopes from the manifest. The two events are added in step 6.
    Under **Basic Information → Display Information**, upload
    [slack/icon/icon.png](../slack/icon/icon.png) as the app icon. The manifest sets the
    name, descriptions and background colour, but Slack takes the icon only as an upload.
@@ -82,7 +82,10 @@ installs the Slack app, enters every secret and completes the model sign-in.
    Under **Subscribe to bot events**, add exactly `app_mention`,
    `message.im` and `app_home_opened` (for the Home tab), then save. Slack may ask you to reinstall the app. Then open
    **Interactivity & Shortcuts**, turn it on, set the same **Request URL**,
-   and save. Buttons do nothing until interactivity is on.
+   and save. Buttons do nothing until interactivity is on. Last, open
+   **Slash Commands**, edit `/steve`, set the same **Request URL** and save.
+   Try `/steve` in any conversation for your queue, shown only to you, and
+   `/steve time tomorrow 15:00 UTC` to show a time to everyone in their own zone.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
    · [Bundled eve CLI reference](../node_modules/eve/docs/reference/cli/index.md#eve-dev)

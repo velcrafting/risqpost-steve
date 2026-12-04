@@ -69,3 +69,23 @@ export async function sendToDm(slack: Pick<SlackHandle, "request">, userId: stri
     return false;
   }
 }
+
+/**
+ * Answer through a command's or click's response URL. It works in any
+ * conversation, also where Steve is not a member. Only Slack's hooks host.
+ */
+export async function respondVia(responseUrl: string | undefined, drawn: Drawn, { inChannel = false } = {}) {
+  if (!responseUrl || !/^https:\/\/hooks\.slack\.com\//.test(responseUrl)) return false;
+  try {
+    const response = await fetch(responseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ response_type: inChannel ? "in_channel" : "ephemeral", ...toSlackMessage(drawn) }),
+    });
+    if (response.ok) return true;
+  } catch {
+    // The URL is a credential of sorts; never log it.
+  }
+  console.warn("Slack response URL delivery failed");
+  return false;
+}

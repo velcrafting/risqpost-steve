@@ -4,6 +4,7 @@
  * Two lanes:
  * - the button lane: clicks on Steve's own buttons go to `handleCardAction`,
  *   and from there straight to the desk;
+ *   `/steve` takes the same lane: no model, straight to the desk;
  * - the conversation lane: a direct message or a mention starts a model turn.
  *   eve gives each Slack person their own identity, so by default only the
  *   person who asked can approve what the model proposes.
@@ -13,6 +14,7 @@
  */
 import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
 import { handleCardAction } from "../lib/card-actions.ts";
+import { handleSlashCommand } from "../lib/commands.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
 import { handleHomeOpened } from "../lib/home.ts";
@@ -36,6 +38,10 @@ export default slackChannel({
     isDirectMessage(edit.message.channelId) ? { auth: defaultSlackAuth(edit.message, ctx) } : null,
   async onEvent(ctx) {
     await handleHomeOpened(ctx);
+  },
+  // `/steve` and `/steve time`: answered through the response URL, with no model.
+  async onSlashCommand(command, ctx) {
+    await handleSlashCommand(command, ctx);
   },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;

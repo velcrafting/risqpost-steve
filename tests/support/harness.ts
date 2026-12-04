@@ -27,11 +27,16 @@ export async function startSteve(t: TestContext, {
     SLACK_SIGNING_SECRET: signingSecret, SLACK_BOT_TOKEN: "slack-test-credential",
     DESK_URL: deskOrigin, DESK_TOKEN: deskCredential,
   };
+  const responses: { url: string; body: Record<string, unknown> }[] = [];
   const fake = createFakeSlack((method, body) => reply(method, body) as { ok: boolean });
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.origin === deskOrigin) return standin.handle(request);
+    if (url.origin === "https://hooks.slack.com") {
+      responses.push({ url: request.url, body: await request.json() as Record<string, unknown> });
+      return new Response("ok");
+    }
     assert.equal(url.origin, "https://slack.com");
     return fake.fetch(new Request(`https://slack.invalid${url.pathname}`, request));
   });
@@ -68,7 +73,16 @@ export async function startSteve(t: TestContext, {
     return deliver(signed(body, "application/json"));
   }
 
-  return { calls: fake.calls, turns, deliver, event, standin };
+  /** A signed slash command, as Slack sends it: form-encoded. */
+  function command(text: string, { user = "UREVIEW", channel = "C0SHARED", name = "/steve" } = {}) {
+    const body = new URLSearchParams({
+      command: name, text, user_id: user, user_name: "person", team_id: "TTEST", channel_id: channel,
+      response_url: "https://hooks.slack.com/commands/TTEST/1/test", trigger_id: "1.2.3",
+    }).toString();
+    return deliver(signed(body, "application/x-www-form-urlencoded"));
+  }
+
+  return { calls: fake.calls, turns, responses, deliver, event, command, standin };
 }
 
 export function signed(body: string, contentType: string) {
