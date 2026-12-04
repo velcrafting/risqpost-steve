@@ -25,7 +25,7 @@ const card = (id: string) => `/v1/cards/${id}`;
 const waiting = "/v1/waiting";
 const digests = "/v1/digests";
 
-function setup(options: Pick<Parameters<typeof createStandin>[0], "actors" | "now"> = { actors }) {
+function setup(options: Pick<Parameters<typeof createStandin>[0], "actors" | "now" | "publicUrl"> = { actors }) {
   const standin = createStandin({ fixture, token: fakeCredential, now: () => start, ...options });
 
   async function call<T>(
@@ -302,6 +302,53 @@ test("actor remapping keeps desk state and does not replay the earlier person's 
   assert.equal((await call<Receipt>("POST", path, 200, {
     key: "approve-c101", body: { ...body, version: "2" },
   })).actor.id, "p-approver");
+});
+
+test("recent receipts cover only cards the person can see, oldest first, and need a valid time", async () => {
+  const { call } = setup();
+  const since = "2026-12-01T00:00:00Z";
+  const receipts = (actor: string) =>
+    call<{ receipts: Receipt[] }>("GET", `/v1/receipts?since=${encodeURIComponent(since)}`, 200, { actor });
+  assert.deepEqual((await receipts(reviewer)).receipts, []);
+  await call<Receipt>("POST", `${card("c-103")}/actions`, 200, { key: "hold-103", body: { version: "1", action: "hold" } });
+  await call<Receipt>("POST", `${card("c-201")}/decisions`, 200, {
+    actor: owner, key: "owner-c201", body: { version: "1", choice_id: "a" },
+  });
+  // The reviewer sees the hold on their card, never the owner's decision on a card hidden from them.
+  assert.deepEqual((await receipts(reviewer)).receipts.map(({ card_id, outcome }) => [card_id, outcome]), [["c-103", "held"]]);
+  // The owner sees every card, so both.
+  assert.deepEqual((await receipts(owner)).receipts.map(({ card_id }) => card_id), ["c-103", "c-201"]);
+  const later = await call<{ receipts: Receipt[] }>("GET", `/v1/receipts?since=${encodeURIComponent("2026-12-03T00:00:00Z")}`, 200);
+  assert.deepEqual(later.receipts, []);
+  for (const bad of ["", "?since=yesterday"]) {
+    assert.equal((await call<Problem>("GET", `/v1/receipts${bad}`, 422)).code, "invalid_request");
+  }
+});
+
+test("a card link resolves only for someone who can see the card; a hidden card looks missing", async () => {
+  const publicUrl = "https://desk.example.test";
+  const { call, getCard } = setup({ actors, publicUrl });
+  const link = (await getCard("c-101")).link;
+  assert.equal(link, `${publicUrl}/desk/cards/c-101`);
+  const resolve = (url: string, status: number, actor = reviewer) =>
+    call<{ card_id: string } & Problem>("GET", `/v1/links?url=${encodeURIComponent(url)}`, status, { actor });
+  assert.deepEqual(await resolve(link!, 200), { card_id: "c-101" });
+  const missing = await resolve(`${publicUrl}/desk/cards/c-missing`, 404);
+  assert.deepEqual(await resolve(`${publicUrl}/desk/cards/c-201`, 404), missing);
+  assert.deepEqual(await resolve("https://elsewhere.example.test/desk/cards/c-101", 404), missing);
+  assert.equal((await getCard("c-101", owner)).id, "c-101");
+  // Without a public address, cards carry no link.
+  assert.equal((await setup().getCard("c-101")).link, undefined);
+});
+
+test("the card page a link opens shows no card data", async () => {
+  const standin = createStandin({ fixture, token: fakeCredential, now: () => start, actors, publicUrl: "https://desk.example.test" });
+  const response = await standin.handle(new Request("http://127.0.0.1/desk/cards/c-101"));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^text\/html/);
+  const html = await response.text();
+  assert.match(html, /This decision lives in Slack/);
+  for (const text of fixture.cards.flatMap(({ title, item }) => [title, item.text])) assert.ok(!html.includes(text), text);
 });
 
 test("the plain desk rules enforce the length limit without HTTP", () => {

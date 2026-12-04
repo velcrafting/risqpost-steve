@@ -55,6 +55,7 @@ export type Card = {
     "label": string;
   }>;
   "history_note"?: string | null;
+  "link"?: string | null;
 };
 
 export type CheckResult = {

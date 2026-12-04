@@ -9,6 +9,7 @@ import { actorFromSlack } from "./actor.ts";
 import { drawDigest, escapeSlack, localTime, utcTime, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary } from "./desk-types.ts";
+import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
 import { dmLink } from "./home.ts";
 import { respondVia } from "./slack-post.ts";
 
@@ -21,6 +22,7 @@ function note(mrkdwn: string, fallbackText = mrkdwn): Drawn {
 export const helpText = [
   "*/steve* shows what's waiting for you. Only you see it.",
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
+  `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
   "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
     + "Steve can't see your time zone, so he needs it from you.",
@@ -158,7 +160,28 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     await privately(note(bookmarkReplies[outcome]));
     return;
   }
+  if (verb === "log") {
+    const outcome = await decisionLog(command, ctx, now);
+    console.info("Slash command", { verb: "log", outcome: outcome.kind });
+    await privately(note(
+      outcome.kind === "created" ? `Your decision log is ready: <${outcome.url}|open the canvas>. Only you can open it.`
+        : outcome.kind === "empty" ? `Nothing was decided in the last ${LOG_DAYS} days that you can see.`
+        : escapeSlack(outcome.message),
+    ));
+    return;
+  }
   await privately(note(helpText));
+}
+
+async function decisionLog(command: SlackSlashCommand, { slack }: SlackSlashCommandContext, now: Date) {
+  const teamId = command.teamId ?? slack.teamId;
+  let actor: string;
+  try {
+    actor = actorFromSlack(teamId ?? "", command.user.id);
+  } catch {
+    return { kind: "problem", message: "Steve could not verify your Slack identity." } as const;
+  }
+  return createDecisionLog(slack, { actor, userId: command.user.id, teamId }, now);
 }
 
 export const BOOKMARK_TITLE = "What's waiting for me · Steve";

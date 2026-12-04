@@ -19,7 +19,7 @@
       {
         "command": "/steve",
         "description": "What's waiting for you, privately. Or: /steve time 15:00 UTC",
-        "usage_hint": "[time 15:00 UTC | help]",
+        "usage_hint": "[time 15:00 UTC | log | bookmark | help]",
         "should_escape": false
       }
     ],
@@ -42,7 +42,10 @@
         "im:write",
         "pins:write",
         "reactions:write",
-        "bookmarks:write"
+        "bookmarks:write",
+        "canvases:write",
+        "links:read",
+        "links:write"
       ]
     }
   },

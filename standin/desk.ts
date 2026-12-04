@@ -88,7 +88,15 @@ function objectBody(value: unknown, keys: string[]): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function createDesk(fixture: Fixture, now: () => number = Date.now) {
+/** Where the desk's own card pages live, such as https://desk.example. Without it, cards have no link. */
+export type DeskOptions = { publicUrl?: string };
+
+/** The stand-in's card page path. Only the desk knows this format; Steve asks `resolveLink`. */
+export const CARD_PAGE_PATH = "/desk/cards/";
+
+export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl }: DeskOptions = {}) {
+  const base = publicUrl ? new URL(publicUrl) : undefined;
+  const cardLink = (id: string) => base ? new URL(CARD_PAGE_PATH + encodeURIComponent(id), base).href : undefined;
   const people = new Map(fixture.people.map((person) => [person.id, person]));
   const groups = new Map(fixture.groups.map((group) => [group.id, group]));
   const checks = new Map(fixture.checks.map((check) => [check.id, check]));
@@ -338,7 +346,33 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now) {
         allowed: allowed(card, person),
         escalation_reasons: card.group.escalation_reasons.map(({ id, label }) => ({ id, label })),
         history_note: card.historyNote,
+        ...(cardLink(id) && { link: cardLink(id) }),
       };
+    },
+    /** Map P12: every receipt this person may see, at or after `since`, oldest first. */
+    listReceipts(person: FixturePerson, since: string | null) {
+      const from = since ? Date.parse(since) : NaN;
+      if (Number.isNaN(from)) throw invalidRequest("Send `since` as a date-time.");
+      return [...cards.keys()].flatMap((id) => {
+        try {
+          return visibleCard(person, id).receipts;
+        } catch {
+          return [];
+        }
+      }).filter((receipt) => Date.parse(receipt.at) >= from)
+        .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    },
+    /** Map P13: the card a shared link names, if this person may see it. */
+    resolveLink(person: FixturePerson, link: string | null) {
+      let url: URL;
+      try {
+        url = new URL(link ?? "");
+      } catch {
+        throw notFound();
+      }
+      if (!base || url.origin !== base.origin || !url.pathname.startsWith(CARD_PAGE_PATH)) throw notFound();
+      const id = decodeURIComponent(url.pathname.slice(CARD_PAGE_PATH.length));
+      return { card_id: visibleCard(person, id).summary.id };
     },
     checkEdit(person: FixturePerson, id: string, value: unknown) {
       const card = visibleCard(person, id);

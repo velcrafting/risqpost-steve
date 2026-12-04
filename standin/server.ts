@@ -4,25 +4,35 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { ACTOR_HEADER } from "../agent/lib/actor.ts";
-import { createDesk, DeskError, type ActorMap, type Fixture } from "./desk.ts";
+import { CARD_PAGE_PATH, createDesk, DeskError, type ActorMap, type Fixture } from "./desk.ts";
 
 type StandinOptions = {
   fixture: Fixture;
   actors: ActorMap | (() => ActorMap);
   token: string;
   now?: () => number;
+  /** The stand-in's public address, for card links (map P13). */
+  publicUrl?: string;
 };
 
 function problem(status: number, code: DeskError["problem"]["code"], message: string) {
   return Response.json({ code, message }, { status });
 }
 
-export function createStandin({ fixture, actors, token, now }: StandinOptions) {
+export function createStandin({ fixture, actors, token, now, publicUrl }: StandinOptions) {
   if (!token.trim()) throw new Error("Set DESK_TOKEN before starting the stand-in.");
   const expected = Buffer.from(token);
-  const desk = createDesk(fixture, now);
+  const desk = createDesk(fixture, now, { publicUrl });
 
   async function handle(request: Request): Promise<Response> {
+    // A card's own page is public and shows nothing from the card: the decision lives in Slack.
+    const pagePath = new URL(request.url).pathname;
+    if (request.method === "GET" && pagePath.startsWith(CARD_PAGE_PATH)) {
+      return new Response(
+        "<!doctype html><meta charset=utf-8><title>Steve</title><p>This decision lives in Slack. Open Steve there to see it.</p>",
+        { headers: { "content-type": "text/html; charset=utf-8" } },
+      );
+    }
     const supplied = Buffer.from(/^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1] ?? "");
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       return problem(401, "unauthorized", "Send the desk service credential.");
@@ -38,6 +48,13 @@ export function createStandin({ fixture, actors, token, now }: StandinOptions) {
       const person = desk.identify(actor, actorMap);
       if (request.method === "GET" && path === "/v1/waiting") {
         return Response.json({ cards: desk.listWaiting(person) });
+      }
+      const query = new URL(request.url).searchParams;
+      if (request.method === "GET" && path === "/v1/receipts") {
+        return Response.json({ receipts: desk.listReceipts(person, query.get("since")) });
+      }
+      if (request.method === "GET" && path === "/v1/links") {
+        return Response.json(desk.resolveLink(person, query.get("url")));
       }
       const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity))?$/.exec(path);
       if (card) {
@@ -132,7 +149,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       "../desks/risqpost/fixtures/desk.json", import.meta.url,
     );
     const fixture: Fixture = JSON.parse(readFileSync(source, "utf8"));
-    const standin = createStandin({ fixture, actors: readActors, token });
+    const standin = createStandin({ fixture, actors: readActors, token, publicUrl: process.env.STANDIN_PUBLIC_URL || undefined });
     console.log(`Stand-in desk listening at ${await standin.listen(port)}`);
   } catch {
     console.error("Could not start the stand-in. Check DESK_TOKEN, STANDIN_PORT and STANDIN_FIXTURE.");

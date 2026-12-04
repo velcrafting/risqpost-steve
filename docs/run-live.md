@@ -94,6 +94,11 @@ installs the Slack app, enters every secret and completes the model sign-in.
    proxy, set `STEVE_FORWARD_ORIGIN=http://127.0.0.1:2000` so that hop stays on your machine,
    and let the proxy pass `/eve/v1/slack-forms` as it passes `/eve/v1/slack`. The **What's waiting** shortcut
    (the ⚡ or + menu in the message box) opens your queue in a private window.
+   `/steve log` makes a canvas of the last 7 days of decisions you can see, shared only with you.
+   For link previews, set `STANDIN_PUBLIC_URL=https://<tunnel-host>` in `.env.local`, let the proxy pass
+   `GET /desk/cards/*` to the stand-in at `127.0.0.1:8787`, restart the stand-in, then in **App Manifest**
+   add `"unfurl_domains": ["<tunnel-host>"]` under `features` and `link_shared` to the bot events. Paste a
+   card's link (`https://<tunnel-host>/desk/cards/c-101`) in your DM with Steve to see the preview.
    Open **Steve** → **Messages** in Slack for the walkthrough.
    [Bundled eve Slack setup](../node_modules/eve/docs/channels/slack/index.mdx#set-up)
    · [Bundled eve CLI reference](../node_modules/eve/docs/reference/cli/index.md#eve-dev)

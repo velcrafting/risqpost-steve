@@ -62,7 +62,7 @@ function matches(value: unknown, schema: Schema): boolean {
 }
 
 export function assertResponse(method: string, path: string, status: number, body: unknown) {
-  const route = path.replace(/^(\/v1\/cards\/)[^/]+/, "$1{cardId}");
+  const route = path.split("?")[0].replace(/^(\/v1\/cards\/)[^/]+/, "$1{cardId}");
   const operation = paths[route][method.toLowerCase()];
   const response = operation.responses[status];
   // The contract omits the status for malformed check requests.

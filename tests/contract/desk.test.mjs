@@ -8,7 +8,8 @@ import { test } from "node:test";
 import contract from "../../contract/desk.openapi.json" with { type: "json" };
 
 const generator = fileURLToPath(new URL("../../scripts/generate-types.mjs", import.meta.url));
-const perPerson = ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity"];
+// listReceipts and resolveLink: added with the owner's approval for map P12 and P13 (decisions 72 and 73).
+const perPerson = ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity", "listReceipts", "resolveLink"];
 const methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 const operations = Object.values(contract.paths).flatMap((path) =>
   methods.filter((method) => Object.hasOwn(path, method)).map((method) => ({
@@ -18,7 +19,7 @@ const operations = Object.values(contract.paths).flatMap((path) =>
   })),
 );
 
-test("the OpenAPI 3.1 desk contract defines exactly the seven named operations", () => {
+test("the OpenAPI 3.1 desk contract defines exactly the nine named operations", () => {
   assert.match(contract.openapi, /^3\.1\.\d+$/);
   assert.match(contract.info?.title, /\S/);
   assert.match(contract.info?.version, /\S/);
@@ -72,7 +73,9 @@ test("the conversation connection allows exactly the six per-person operations",
   const source = readFileSync(new URL("../../agent/connections/desk.ts", import.meta.url), "utf8");
   const allow = source.match(/\boperations:\s*\{\s*allow:\s*(\[[^\]]*\])/);
   assert.ok(allow, "Expected a literal operations.allow list");
-  assert.deepEqual(JSON.parse(allow[1]).sort(), [...perPerson].sort());
+  // The model keeps its six; the log and link previews run without a model.
+  const commandOnly = ["listReceipts", "resolveLink"];
+  assert.deepEqual(JSON.parse(allow[1]).sort(), perPerson.filter(id => !commandOnly.includes(id)).sort());
 });
 
 test("generated types are current", () => {

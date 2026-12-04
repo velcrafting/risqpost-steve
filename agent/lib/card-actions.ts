@@ -282,7 +282,9 @@ export async function handleCardAction(
       }
       // In a DM the click came from a digest (or a nudge) in the same conversation: the card
       // carries that message, so Steve can tick it once nothing waits.
-      const sent = await sendCard(slack, drawCard(card, new Date(), { digestTs: action.messageTs }));
+      // An Open on a link preview sits on the sharer's own message: nothing to tick there.
+      const fromLink = action.actionId === `${CARD_ACTIONS.open}.link`;
+      const sent = await sendCard(slack, drawCard(card, new Date(), fromLink ? {} : { digestTs: action.messageTs }));
       logOutcome(sent ? "opened" : "delivery_failed");
       if (!sent) await tellClicker("Steve could not show the card. Try again.");
       return true;

@@ -17,10 +17,11 @@ const deskCredential = "desk-test-credential";
 export async function startSteve(t: TestContext, {
   actors = { "slack:TTEST:UREVIEW": "p-reviewer", "slack:TTEST:ULEGAL": "p-legal" } as Record<string, string>,
   now = Date.parse("2026-12-02T14:02:00Z"),
+  publicUrl = undefined as string | undefined,
   reply = (method: string, body: SlackMessageCall): Record<string, unknown> =>
     method === "conversations.open" ? { ok: true, channel: { id: "D" + body.users } } : { ok: true, ts: "1796220200.000001" },
 } = {}) {
-  const standin = createStandin({ fixture: fixture as Fixture, actors, token: deskCredential, now: () => now });
+  const standin = createStandin({ fixture: fixture as Fixture, actors, token: deskCredential, now: () => now, publicUrl });
   const originalEnv = process.env;
   t.after(() => { process.env = originalEnv; });
   process.env = {
@@ -82,7 +83,18 @@ export async function startSteve(t: TestContext, {
     return deliver(signed(body, "application/x-www-form-urlencoded"));
   }
 
-  return { calls: fake.calls, turns, responses, deliver, event, command, standin };
+  /** A write straight to the desk, as another surface would make it. */
+  function deskWrite(path: string, actor: string, body: unknown) {
+    return standin.handle(new Request(deskOrigin + path, {
+      method: "POST", body: JSON.stringify(body),
+      headers: {
+        Authorization: `Bearer ${deskCredential}`, "X-Desk-Actor": actor, "Idempotency-Key": `test-${Math.random()}`,
+        "Content-Type": "application/json",
+      },
+    }));
+  }
+
+  return { calls: fake.calls, turns, responses, deliver, event, command, standin, deskWrite };
 }
 
 export function signed(body: string, contentType: string) {

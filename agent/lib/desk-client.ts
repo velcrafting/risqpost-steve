@@ -95,4 +95,16 @@ export const desk = {
 
   listActivity: (actor: string, cardId: string) =>
     call<{ receipts: Receipt[] }>({ method: "GET", path: `${card(cardId)}/activity`, actor }),
+
+  /** Receipts on cards the person can see, since a time, oldest first. */
+  listReceipts: (actor: string, since: Date) =>
+    call<{ receipts: Receipt[] }>({
+      method: "GET",
+      path: `/v1/receipts?since=${encodeURIComponent(since.toISOString())}`,
+      actor,
+    }),
+
+  /** The card a source-system link names, if the person can see it. */
+  resolveLink: (actor: string, url: string) =>
+    call<{ card_id: string }>({ method: "GET", path: `/v1/links?url=${encodeURIComponent(url)}`, actor }),
 };

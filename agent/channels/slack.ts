@@ -21,6 +21,7 @@ import { handleHomeOpened } from "../lib/home.ts";
 import { handleShortcut } from "../lib/shortcuts.ts";
 import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
+import { handleLinkShared } from "../lib/unfurl.ts";
 
 export default slackChannel({
   botName: "Steve",
@@ -37,8 +38,10 @@ export default slackChannel({
   onDirectMessage: (ctx, message) => ({ auth: defaultSlackAuth(message, ctx) }),
   onMessageEdited: (ctx, edit) =>
     isDirectMessage(edit.message.channelId) ? { auth: defaultSlackAuth(edit.message, ctx) } : null,
+  // The Home tab, and previews of card links (map P13).
   async onEvent(ctx) {
-    await handleHomeOpened(ctx);
+    if (await handleHomeOpened(ctx)) return;
+    await handleLinkShared(ctx);
   },
   // `/steve` and `/steve time`: answered through the response URL, with no model.
   async onSlashCommand(command, ctx) {
