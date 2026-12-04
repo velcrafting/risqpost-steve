@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
+import { CARD_ACTIONS, encodeMoreRef } from "../../agent/lib/card-actions.ts";
 import { desk, DeskProblem } from "../../agent/lib/desk-client.ts";
 import { sendDigests } from "../../agent/lib/digest.ts";
 import socialFixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
@@ -9,6 +9,7 @@ import type { Fixture } from "../../standin/desk.ts";
 import { createStandin } from "../../standin/server.ts";
 import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
+import { blockLines } from "../support/blocks.ts";
 
 const now = new Date("2026-12-02T14:02:00Z");
 const deskOrigin = "http://desk.invalid";
@@ -110,10 +111,8 @@ function setup(t: TestContext, fixture: Fixture, people: Record<string, string>)
 type Message = { body: SlackMessageCall; ts: string };
 
 function sections({ body }: Message) {
-  return body.blocks?.filter(block => block.type === "section").map(block => {
-    assert.equal(block.text?.type, "plain_text");
-    return block.text?.text;
-  });
+  for (const block of body.blocks ?? []) if (block.type === "section") assert.equal(block.text?.type, "plain_text");
+  return blockLines(body.blocks);
 }
 
 function control(message: Message, kind: keyof typeof CARD_ACTIONS, fields: Record<string, string>) {
@@ -198,7 +197,8 @@ for (const scenario of scenarios) {
     const choiceMessage = await open(digest, choice, first, "1");
     const original = fixture.cards.find(card => card.id === choice);
     assert.ok(original);
-    for (const text of [original.item.text + "\n" + original.item.author, original.why, original.choices[0].text]) {
+    for (const text of [original.item.text + (original.item.author ? "\n— " + original.item.author : ""),
+      original.choices.map((choice, index) => index + 1 + ". " + choice.text).join("\n")]) {
       assert.ok(sections(choiceMessage)?.includes(text));
     }
     const approvalClick = {
@@ -246,8 +246,21 @@ for (const scenario of scenarios) {
 
     // 4. Send the selected reason, then open the reassigned card with a fresh channel.
     const escalationMessage = await open(digest, escalation, first, "1");
+    const menu = escalationMessage.body.blocks?.flatMap(block => block.elements ?? [])
+      .find(element => element.action_id === CARD_ACTIONS.more);
+    const escalateOption = encodeMoreRef({ cardId: escalation, version: "1", action: "escalate" });
+    assert.ok(menu?.options?.some(option => option.value === escalateOption));
+    const pickerStart = h.calls.length;
+    assert.equal(await click({
+      actionId: CARD_ACTIONS.more, selectedOptionValue: escalateOption,
+      channelId: escalationMessage.body.channel as string, messageTs: escalationMessage.ts, userId: first,
+    }), 200);
+    const [picker] = h.calls.slice(pickerStart).filter(({ method, body }) =>
+      method === "chat.postEphemeral" && body.user === first);
+    assert.ok(picker);
     const escalationClick = {
-      ...control(escalationMessage, "escalate", { cardId: escalation, version: "1", reasonId: reason }), userId: first,
+      ...control({ body: picker.body, ts: "1796220000.999999" }, "escalate",
+        { cardId: escalation, version: "1", reasonId: reason, cardTs: escalationMessage.ts }), userId: first,
     };
     assert.equal(await click(escalationClick), 200);
     click = await h.startChannel(scenario.title + "-after");

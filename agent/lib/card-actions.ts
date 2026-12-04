@@ -4,7 +4,7 @@
  */
 import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { drawCard, drawReceipt, drawRefusal } from "./cards.ts";
+import { drawCard, drawEscalationPicker, drawReceipt, drawRefusal, drawWhy } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
 import { sendCard, sendPrivately, sendInThread, updateMessage } from "./slack-post.ts";
@@ -20,7 +20,13 @@ export const CARD_ACTIONS = {
   skip: "steve.card.skip",
   /** A select: the chosen option is the escalation reason. */
   escalate: "steve.card.escalate",
+  /** The ⋯ menu: why it matters, view original, hold, skip, escalate. */
+  more: "steve.card.more",
 } as const;
+
+/** What an option in the ⋯ menu does. */
+export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate";
+const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate"];
 
 export interface CardRef {
   cardId: string;
@@ -30,6 +36,14 @@ export interface CardRef {
   choiceId?: string;
   /** For `escalate`: the selected reason. */
   reasonId?: string;
+  /** For `escalate` from the private reason picker: the card message to redraw. */
+  cardTs?: string;
+}
+
+export interface MoreRef {
+  cardId: string;
+  version: string;
+  action: MoreAction;
 }
 
 export function encodeCardRef(ref: CardRef): string {
@@ -43,9 +57,41 @@ export function decodeCardRef(value: string | undefined): CardRef | null {
     if (typeof ref?.cardId !== "string" || !ref.cardId || typeof ref.version !== "string") return null;
     if (ref.choiceId !== undefined && typeof ref.choiceId !== "string") return null;
     if (ref.reasonId !== undefined && typeof ref.reasonId !== "string") return null;
+    if (ref.cardTs !== undefined && (typeof ref.cardTs !== "string" || !/^\d+\.\d+$/.test(ref.cardTs))) return null;
     return ref as CardRef;
   } catch {
     return null;
+  }
+}
+
+/** A ⋯ menu option value. Short keys: Slack allows 150 characters. */
+export function encodeMoreRef({ cardId, version, action }: MoreRef): string {
+  return JSON.stringify({ c: cardId, v: version, a: action });
+}
+
+export function decodeMoreRef(value: string | undefined): MoreRef | null {
+  if (!value) return null;
+  try {
+    const ref = JSON.parse(value) as { c?: unknown; v?: unknown; a?: unknown } | null;
+    if (typeof ref?.c !== "string" || !ref.c || typeof ref.v !== "string") return null;
+    if (!MORE_ACTIONS.includes(ref.a as MoreAction)) return null;
+    return { cardId: ref.c, version: ref.v, action: ref.a as MoreAction };
+  } catch {
+    return null;
+  }
+}
+
+/** Remove a private message after its control was used. Only `response_url` can. */
+async function deleteEphemeral(responseUrl: string | undefined) {
+  if (!responseUrl || !/^https:\/\/hooks\.slack\.com\//.test(responseUrl)) return;
+  try {
+    await fetch(responseUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ delete_original: true }),
+    });
+  } catch {
+    // The picker stays; a second pick is refused as stale.
   }
 }
 
@@ -73,17 +119,29 @@ export async function handleCardAction(
 ): Promise<boolean> {
   const { slack } = ctx;
   const kinds = Object.keys(CARD_ACTIONS) as (keyof typeof CARD_ACTIONS)[];
-  const kind = kinds.find(key => CARD_ACTIONS[key] === action.actionId);
-  if (!kind) return false;
+  const clicked = kinds.find(key => CARD_ACTIONS[key] === action.actionId);
+  if (!clicked) return false;
 
-  const { messageTs, user: { id: userId } } = action;
-  const ref = decodeCardRef(kind === "escalate" ? action.selectedOptionValue : action.value);
+  const { user: { id: userId } } = action;
+  let kind: Exclude<keyof typeof CARD_ACTIONS, "more"> | "why" | "original" | "pick";
+  let ref: CardRef | null;
+  if (clicked === "more") {
+    const more = decodeMoreRef(action.selectedOptionValue);
+    ref = more && { cardId: more.cardId, version: more.version };
+    kind = more?.action === "escalate" ? "pick" : more?.action ?? "why";
+  } else {
+    kind = clicked;
+    ref = decodeCardRef(clicked === "escalate" ? action.selectedOptionValue : action.value);
+  }
+  // A pick in the private reason picker redraws the card it came from.
+  const messageTs = ref?.cardTs ?? action.messageTs;
   if (!ref || !messageTs || (kind === "decide" && ref.choiceId === undefined) ||
       (kind === "escalate" && ref.reasonId === undefined)) {
     console.warn("Ignored invalid card click");
     return true;
   }
   const { cardId, version, choiceId, reasonId } = ref;
+  if (kind === "original") return true; // Slack opens the link; nothing to record.
   const logOutcome = (outcome: string) => console.info("Card action", { action: kind, cardId, outcome });
   const tellClicker = (message: string) => sendPrivately(slack, userId, drawRefusal(message));
 
@@ -111,6 +169,28 @@ export async function handleCardAction(
     }
     return true;
   }
+
+  if (kind === "why" || kind === "pick") {
+    try {
+      const card = await desk.getCard(actor, cardId);
+      if (kind === "why") {
+        await sendPrivately(slack, userId, drawWhy(card));
+      } else if (card.version !== version || !card.allowed.includes("escalate") || !card.escalation_reasons.length) {
+        await refreshCard(slack, messageTs, actor, cardId);
+        await tellClicker("This card changed. Open it again and retry.");
+      } else {
+        await sendPrivately(slack, userId, drawEscalationPicker(card, messageTs));
+      }
+      logOutcome(kind === "why" ? "why_shown" : "picker_shown");
+    } catch (error) {
+      const notFound = error instanceof DeskProblem && error.problem.code === "not_found";
+      if (notFound) await updateMessage(slack, messageTs, drawRefusal(unavailable));
+      logOutcome(error instanceof DeskProblem ? error.problem.code : "desk_unavailable");
+      await tellClicker(notFound ? unavailable : `${cannotReach} Nothing was recorded.`);
+    }
+    return true;
+  }
+  if (kind === "escalate" && ref.cardTs) await deleteEphemeral(action.responseUrl);
 
   let receipt: Receipt;
   try {
@@ -159,7 +239,7 @@ export async function handleCardAction(
   logOutcome(receipt.outcome);
   const refresh = await refreshCard(slack, messageTs, actor, cardId);
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
-  const sent = await sendInThread(slack, slack.threadTs || messageTs, drawReceipt({ ...receipt, next: null }));
+  const sent = await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
   if (refresh === "failed" || !sent) {
     await tellClicker("The desk recorded your action. Steve could not finish updating Slack.");
   }

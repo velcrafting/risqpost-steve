@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { slackChannel } from "eve/channels/slack";
-import { CARD_ACTIONS, handleCardAction } from "../../agent/lib/card-actions.ts";
+import { CARD_ACTIONS, decodeMoreRef, encodeMoreRef, handleCardAction } from "../../agent/lib/card-actions.ts";
 import type { Receipt } from "../../agent/lib/desk-types.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import type { Fixture } from "../../standin/desk.ts";
 import { createStandin } from "../../standin/server.ts";
 import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
+import { blockControls, blockLines } from "../support/blocks.ts";
 
 const now = Date.parse("2026-12-02T14:02:00Z");
 const deskOrigin = "http://desk.invalid";
@@ -99,15 +100,21 @@ function startChannel(reply?: Parameters<typeof createFakeSlack>[0]) {
 
 function controls({ blocks }: SlackMessageCall, actionId: string) {
   assert.ok(blocks);
-  return blocks.flatMap(block => block.elements ?? []).filter(control => control.action_id === actionId);
+  return blockControls(blocks).filter(control => control.action_id === actionId);
 }
 
 function sectionLines({ blocks }: SlackMessageCall) {
   assert.ok(blocks);
-  return blocks.filter(block => block.type === "section").map(block => {
-    assert.equal(block.text?.type, "plain_text");
-    return block.text?.text;
-  });
+  for (const block of blocks) if (block.type === "section") assert.equal(block.text?.type, "plain_text");
+  return blockLines(blocks);
+}
+
+/** Choose an option in the card's ⋯ menu. */
+function more(body: SlackMessageCall, action: string) {
+  const [menu] = controls(body, CARD_ACTIONS.more);
+  const option = menu?.options?.find(option => decodeMoreRef(option.value)?.action === action);
+  assert.ok(option, "Missing ⋯ option " + action);
+  return { actionId: CARD_ACTIONS.more, selectedOptionValue: option.value };
 }
 
 function open(cardId: string, userId?: string) {
@@ -131,9 +138,15 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.equal(calls[0].body.channel, "DTEST");
   assert.equal(calls[0].body.thread_ts, undefined);
   assert.equal(calls[0].body.mrkdwn, "false");
-  assert.ok(sectionLines(calls[0].body).includes("Five years with Cedarline and the support team is still the best.\nA customer"));
-  assert.ok(sectionLines(calls[0].body).includes("Praise from a long-time customer. A short thank-you is usual."));
-  assert.ok(sectionLines(calls[0].body).includes("Thank you for five years. We will pass this on to the team."));
+  assert.ok(sectionLines(calls[0].body).includes("Five years with Cedarline and the support team is still the best.\n— A customer"));
+  assert.ok(sectionLines(calls[0].body).includes("1. Thank you for five years. We will pass this on to the team."));
+  // Why it matters moved into the ⋯ menu, and shows only to the person who asks.
+  assert.ok(!sectionLines(calls[0].body).includes("Praise from a long-time customer. A short thank-you is usual."));
+  assert.equal(await click({ ...more(calls[0].body, "why"), messageTs }), 200);
+  const why = calls.pop()!;
+  assert.equal(why.method, "chat.postEphemeral");
+  assert.equal(why.body.user, "UREVIEW");
+  assert.deepEqual(sectionLines(why.body), ["Why it matters\nPraise from a long-time customer. A short thank-you is usual."]);
   const choices = controls(calls[0].body, CARD_ACTIONS.decide);
   assert.equal(choices.length, 1);
   assert.equal(await click({ actionId: choices[0].action_id, value: choices[0].value, threadTs }), 200);
@@ -142,8 +155,9 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   assert.equal(receipts.length, 1);
   assert.equal(receipts[0].actor.id, "p-reviewer");
   assert.equal(receipts[0].outcome, "awaiting_approval");
-  assert.equal(requests[1].headers.get("Idempotency-Key"), "steve.card.decide:c-103:1:UREVIEW");
-  assert.deepEqual(await requests[1].json(), { choice_id: "a", version: "1" });
+  const [write] = requests.filter(request => request.method === "POST");
+  assert.equal(write.headers.get("Idempotency-Key"), "steve.card.decide:c-103:1:UREVIEW");
+  assert.deepEqual(await write.json(), { choice_id: "a", version: "1" });
   assert.deepEqual(calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
   assert.equal(calls[1].body.ts, messageTs);
   assert.equal(controls(calls[1].body, CARD_ACTIONS.decide).length, 0);
@@ -156,15 +170,24 @@ test("an escalation is available to Legal after a fresh channel starts against t
   const { activity } = setup(t);
   const reviewerChannel = startChannel();
   await reviewerChannel.click(open("c-102"));
-  const escalation = controls(reviewerChannel.calls[0].body, CARD_ACTIONS.escalate)[0];
+  // Escalate… in the ⋯ menu shows the reason picker privately; picking redraws the card itself.
+  await reviewerChannel.click(more(reviewerChannel.calls[0].body, "escalate"));
+  const picker = reviewerChannel.calls[1];
+  assert.equal(picker.method, "chat.postEphemeral");
+  assert.equal(picker.body.user, "UREVIEW");
+  const escalation = controls(picker.body, CARD_ACTIONS.escalate)[0];
   const selected = escalation.options?.find(option => JSON.parse(option.value).reasonId === "r-legal");
   assert.ok(selected);
+  assert.equal(JSON.parse(selected.value).cardTs, messageTs);
   await reviewerChannel.click({
     actionId: escalation.action_id,
     value: "unused button value",
     selectedOptionValue: selected.value,
+    messageTs: "1796220120.000099",
   });
+  reviewerChannel.calls.splice(1, 1);
   assert.deepEqual(reviewerChannel.calls.map(call => call.method), ["chat.postMessage", "chat.update", "chat.postMessage"]);
+  assert.equal(reviewerChannel.calls[1].body.ts, messageTs);
 
   const legalChannel = startChannel();
   await legalChannel.click({ ...open("c-102", "ULEGAL"), channelId: "DLEGAL" });
@@ -241,16 +264,22 @@ test("a double click records only one desk receipt", async t => {
   assert.equal((await activity("c-103")).length, 1);
 });
 
-for (const [kind, outcome] of [["hold", "held"], ["skip", "skipped"]] as const) {
-  test(`${kind} uses the clicked version, redraws without controls and sends the receipt`, async t => {
+for (const [kind, outcome, from] of [
+  ["hold", "held", "⋯ menu"], ["skip", "skipped", "⋯ menu"],
+  // Buttons on cards posted before the calm card keep working.
+  ["hold", "held", "earlier button"], ["skip", "skipped", "earlier button"],
+] as const) {
+  test(`${kind} from the ${from} uses the clicked version, redraws without controls and sends the receipt`, async t => {
     const { activity } = setup(t);
     const { click, calls } = startChannel();
-    await click({ ...open("c-103"), actionId: CARD_ACTIONS[kind] });
+    await click(from === "⋯ menu"
+      ? { actionId: CARD_ACTIONS.more, selectedOptionValue: encodeMoreRef({ cardId: "c-103", version: "1", action: kind }) }
+      : { ...open("c-103"), actionId: CARD_ACTIONS[kind] });
     const [receipt] = await activity("c-103");
     assert.equal(receipt.outcome, outcome);
     assert.deepEqual(calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
     assert.equal(calls[0].body.ts, messageTs);
-    assert.ok(calls[0].body.blocks?.every(block => !block.elements));
+    assert.deepEqual(blockControls(calls[0].body.blocks), []);
     checkReceiptLine(calls[1].body, `Mara Quill ${outcome} the card · 14:02`);
   });
 }
