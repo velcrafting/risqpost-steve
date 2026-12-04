@@ -321,19 +321,24 @@ function nativeCardBlock(card: DeskCard, now: Date, notes: string[], actions?: u
   };
 }
 
-/** The choices as a native table: number and answer, the label in bold. */
+/**
+ * The choices as a native table: the number, the desk's short name for the
+ * answer in bold in its own column when any answer has one, then the wording.
+ * Slack tables have no merged cells, so the name and the wording are split.
+ */
 function choicesTable(card: DeskCard): SlackBlock {
+  const labelled = card.choices.some(choice => choice.label?.trim());
   return {
     type: "table",
-    column_settings: [{ align: "right" }, { is_wrapped: true }],
+    column_settings: [{ align: "right" }, ...(labelled ? [{ is_wrapped: true }] : []), { is_wrapped: true }],
     rows: [
-      [rawCell("#"), rawCell("Answer")],
+      [rawCell("#"), ...(labelled ? [rawCell("Answer")] : []), rawCell(labelled ? "Wording" : "Answer")],
       ...card.choices.map((choice, index) => [
         rawCell(String(index + 1)),
-        richText({ type: "rich_text_section", elements: [
-          ...(choice.label?.trim() ? [textRun(`${choice.label.trim()}: `, { bold: true })] : []),
-          textRun(cut(choice.text, 1000)),
-        ] }),
+        ...(labelled ? [richText({ type: "rich_text_section", elements: [
+          textRun(cut(choice.label?.trim() || "—", 150), { bold: true }),
+        ] })] : []),
+        richText({ type: "rich_text_section", elements: [textRun(cut(choice.text, 1000))] }),
       ]),
     ],
   };

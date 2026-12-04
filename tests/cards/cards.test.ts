@@ -137,11 +137,16 @@ test("a card with two choices: the native card on top, a table of answers, then 
   assert.equal(drawn.fallbackText, "Check the quote\nUrgent · Due 2 Dec, 14:00 UTC");
 });
 
-test("an answer's label leads its row in bold", () => {
+test("an answer's short name gets its own bold column, apart from the wording", () => {
   const labelled = drawCard({ ...card, choices: [{ id: "a", label: "Accept", text: "Accept the estimate." }, card.choices[1]] }, now);
-  assert.equal(blockLines(labelled.blocks)[4], "1 | Accept: Accept the estimate.");
+  assert.deepEqual(blockLines(labelled.blocks).slice(3), [
+    "# | Answer | Wording",
+    "1 | Accept | Accept the estimate.",
+    "2 | — | Ask for a revised estimate.",
+  ]);
   const table = labelled.blocks[1] as unknown as { rows: { elements: { elements: { style?: unknown }[] }[] }[][] };
   assert.deepEqual(table.rows[1][1].elements[0].elements[0].style, { bold: true });
+  assert.equal(table.rows[1][2].elements[0].elements[0].style, undefined);
 });
 
 test("every time on a card is a local-time token followed by ', in your local time'", () => {
