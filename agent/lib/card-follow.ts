@@ -15,7 +15,8 @@ type Request = SlackHandle["request"];
 export const botRequest: Request = (operation, body) => callSlackApi({ botToken: undefined, operation, body });
 
 const unavailable = "This card is no longer available to you.";
-const settled = (card: Card) => card.state === "done" || card.state === "held";
+// A hold can be undone, so only a finished card ends a follow or a redraw.
+const settled = (card: Card) => card.state === "done";
 
 async function cardAs(actor: string, cardId: string): Promise<Card | null> {
   try {

@@ -74,6 +74,8 @@ test("passing a card on follows it: the approver's answer comes back in the card
   assert.deepEqual(await followChange("c-103", request), ["told"]);
   assert.deepEqual(sent.map(({ method, body }) => [method, body.channel, body.thread_ts]), [["chat.postMessage", "DTEST", cardTs]]);
   assert.match(text(sent[0].body), /🔔 \*A thank-you from a long-time customer\*\\n.*Ilya Brandt/);
+  // Only the approver's step is news: the reviewer's own hand-off is not repeated.
+  assert.doesNotMatch(text(sent[0].body), /Mara Quill/);
   // The card is done, so the follow ends, and a repeat delivery says nothing more.
   assert.deepEqual((await readTrail("c-103")).followers, []);
   assert.deepEqual(await followChange("c-103", request), []);
@@ -92,6 +94,18 @@ test("Watch follows a card from its own button, and says so in the card's thread
   const line = steve.calls.find(call => call.method === "chat.postMessage" && call.body.thread_ts === cardTs);
   assert.match(text(line!.body as never), /Watching\. I'll tell you here when this card moves\./);
   void click;
+});
+
+test("a held card stays watched: a hold can be undone", async t => {
+  const { steve, request, desk } = await setup(t);
+  await steve.deliver(signSlackAction(signingSecret, {
+    actionId: `${CARD_ACTIONS.more}.watch`, value: JSON.stringify({ c: "c-101", v: "1", a: "watch" }), messageTs: cardTs,
+  }));
+  // The watcher holds it from another surface; the watch outlives the hold.
+  const receipt = await desk("/v1/cards/c-101/actions", reviewer, { version: "1", action: "hold" });
+  assert.equal(receipt.outcome, "held");
+  assert.deepEqual(await followChange("c-101", request), ["quiet"]);
+  assert.equal((await readTrail("c-101")).followers.length, 1);
 });
 
 test("a card that leaves someone's sight is said once and dropped; old entries expire", async t => {
