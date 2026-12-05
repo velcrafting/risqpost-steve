@@ -2,7 +2,7 @@
 
 This document fixes the design. A builder implements inside it and does not redesign it. If something here is wrong, record that in `docs/decisions.md` and tell the steward; do not work around it.
 
-Every eve fact below was checked against eve 1.6.1, either in its bundled documents (`node_modules/eve/docs/`) or its type definitions. The skeleton type-checks and builds.
+Every eve fact below was checked against eve 1.6.1 (and the Edit form against 1.9.0, decision 77), either in its bundled documents (`node_modules/eve/docs/`) or its type definitions. The skeleton type-checks and builds.
 
 ## The parts
 
@@ -66,7 +66,7 @@ eve has no hook for a custom modal's submission: `view_submission` reaches only 
 3. Steve calls `desk__checkEdit`. If a check fails, he says which one, in the desk's words, and asks again.
 4. When the checks pass, Steve proposes `desk__decideCard` with the text. The person approves.
 
-**Steve's own Edit form (map P14, decision 70).** When the owner turns it on, Slack's interactivity reaches Steve's own route, `agent/channels/slack-forms.ts`, first. It checks Slack's signature, answers the Edit form itself, and passes every other request unchanged to eve's Slack route. In a DM, **Edit** then opens a form with the first drafted answer. On submit Steve calls `checkEdit`, shows any failed check in the form in the desk's words, and calls `decideCard` with the text only when every check passes. The submit is the person's approval. No model runs. Without the form, or outside a DM, the conversation lane above takes the edit.
+**Steve's own Edit form (map P14, decisions 70 and 77).** eve hands the form's submit and cancel to the Slack channel's `onView` hook, after checking Slack's signature. In a DM, **Edit** opens a form with the first drafted answer. On submit Steve calls `checkEdit`, shows any failed check in the form in the desk's words, and calls `decideCard` with the text only when every check passes. The submit is the person's approval. No model runs. Without the form, or outside a DM, the conversation lane above takes the edit.
 
 ### The digest (beat 1)
 

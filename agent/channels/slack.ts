@@ -4,7 +4,7 @@
  * Two lanes:
  * - the button lane: clicks on Steve's own buttons go to `handleCardAction`,
  *   and from there straight to the desk;
- *   `/steve` takes the same lane: no model, straight to the desk;
+ *   `/steve` and the Edit form take the same lane: no model, straight to the desk;
  * - the conversation lane: a direct message or a mention starts a model turn.
  *   eve gives each Slack person their own identity, so by default only the
  *   person who asked can approve what the model proposes.
@@ -15,6 +15,7 @@
 import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
 import { handleCardAction, handleDigestAction } from "../lib/card-actions.ts";
 import { handleSlashCommand } from "../lib/commands.ts";
+import { handleEditView } from "../lib/edit-form.ts";
 import { startEdit } from "../lib/edit-handoff.ts";
 import { feedbackRenderer, handleFeedback } from "../lib/feedback.ts";
 import { handleHomeOpened } from "../lib/home.ts";
@@ -51,6 +52,8 @@ export default slackChannel({
   async onShortcut(shortcut, ctx) {
     await handleShortcut(shortcut, ctx);
   },
+  // The Edit form's submit and cancel (decision 77): checked and filed with no model.
+  onView: handleEditView,
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
     if (await handleDigestAction(action, ctx)) return;

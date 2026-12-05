@@ -3,15 +3,15 @@ import { actorFromSlack } from "./actor.ts";
 import type { CardRef } from "./card-actions.ts";
 import { refreshCard } from "./card-actions.ts";
 import { desk } from "./desk-client.ts";
-import { editFormEnabled, openEditForm } from "./edit-form.ts";
+import { openEditForm } from "./edit-form.ts";
 
 /**
- * A click on Edit. With the form route on (map P14), Steve opens his own form
- * in a DM; otherwise, or where the form can't open, the conversation lane takes it.
+ * A click on Edit. In a DM, Steve opens his own form (map P14, decision 77);
+ * where the form can't open, the conversation lane takes it.
  */
 export async function startEdit(ctx: SlackInteractionContext, ref: CardRef, action: SlackInteractionAction) {
   const { cardId, version } = ref;
-  if (editFormEnabled() && action.triggerId) {
+  if (action.triggerId) {
     const actor = actorFromSlack(ctx.slack.teamId, action.user.id);
     let card = await desk.getCard(actor, cardId);
     if (card.version !== version || !card.allowed.includes("edit")) return "not_editable";

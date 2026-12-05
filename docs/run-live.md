@@ -88,11 +88,7 @@ installs the Slack app, enters every secret and completes the model sign-in.
    `/steve time tomorrow 15:00 UTC` to show a time to everyone in their own zone. For
    `/steve bookmark`, set `SLACK_APP_ID` in `.env.local` to the app ID from **Basic Information**
    (it is not a secret). When the manifest adds a scope, Slack asks you to reinstall the app.
-   For Steve's own Edit form, set the **Interactivity** Request URL to
-   `https://<tunnel-host>/eve/v1/slack-forms` instead, set `STEVE_EDIT_FORM=1` in `.env.local`
-   and restart eve. That route passes every other click on to `/eve/v1/slack`. Behind a local
-   proxy, set `STEVE_FORWARD_ORIGIN=http://127.0.0.1:2000` so that hop stays on your machine,
-   and let the proxy pass `/eve/v1/slack-forms` as it passes `/eve/v1/slack`. The **What's waiting** shortcut
+   Steve's own Edit form needs nothing more: its submit reaches `/eve/v1/slack` too. The **What's waiting** shortcut
    (the ⚡ or + menu in the message box) opens your queue in a private window.
    `/steve log` makes a canvas of the last 7 days of decisions you can see, shared only with you.
    For link previews, set `STANDIN_PUBLIC_URL=https://<tunnel-host>` in `.env.local`, let the proxy pass
@@ -136,11 +132,11 @@ working while your computer sleeps. The walkthroughs below work the same way.
 4. Add the plain settings for Production: `STEVE_HOST_STANDIN=1`,
    `DESK_URL=https://<domain>/eve/v1/desk`,
    `STANDIN_PUBLIC_URL=https://<domain>/eve/v1/`, `STANDIN_ACTORS` (the JSON from
-   your `standin/actors.local.json`), `SLACK_APP_ID` and `STEVE_EDIT_FORM=1`.
+   your `standin/actors.local.json`) and `SLACK_APP_ID`.
    Redeploy, then check `https://<domain>/eve/v1/health`.
 5. In Slack app settings, change every Request URL from the tunnel host to the
-   production domain: events and the `/steve` command to `/eve/v1/slack`,
-   interactivity to `/eve/v1/slack-forms`. In **App Manifest**, replace the
+   production domain: events, interactivity and the `/steve` command all to
+   `/eve/v1/slack`. In **App Manifest**, replace the
    unfurl domain with the production domain, save and reinstall the app.
 6. For role switches and fresh digests from your computer, set `DESK_URL` in
    `.env.local` to the hosted address and use the same `DESK_TOKEN`; the role

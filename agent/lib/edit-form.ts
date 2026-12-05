@@ -5,10 +5,12 @@
  * the form in the desk's own words, and files the decision only when every
  * check passes. No model runs. The person's own submit is the approval.
  *
- * eve 1.6.1 passes on only its own modals' submissions, so the submission
- * reaches Steve through his own route (`agent/channels/slack-forms.ts`).
+ * eve hands the form's submit and cancel to `onView` (decision 77), which
+ * passes them to `handleEditView`.
  */
-import { callSlackApi, type SlackHandle, type SlackInteractionAction } from "eve/channels/slack";
+import type {
+  SlackHandle, SlackInteractionAction, SlackViewContext, SlackViewEvent, SlackViewResponse,
+} from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
 import { finishSettle, refreshCard } from "./card-actions.ts";
 import { settledLine } from "./cards.ts";
@@ -34,11 +36,6 @@ export interface FormMeta {
   messageTs: string;
   threadTs: string;
   digestTs?: string;
-}
-
-/** On when the owner points Slack's interactivity at Steve's form route (docs/run-live.md). */
-export function editFormEnabled(): boolean {
-  return process.env.STEVE_EDIT_FORM === "1";
 }
 
 const plain = (text: string) => ({ type: "plain_text", text, emoji: true });
@@ -120,10 +117,10 @@ export async function openEditForm(
 }
 
 /** What Slack gets back for a submission: close the form, or show an error under the wording. */
-export type FormResponse = { response_action: "clear" } | { response_action: "errors"; errors: Record<string, string> };
+export type FormResponse = { action: "clear" } | { action: "errors"; errors: Record<string, string> };
 
 const formError = (message: string): FormResponse =>
-  ({ response_action: "errors", errors: { [EDIT_FORM.blockId]: clip(message, 1000) } });
+  ({ action: "errors", errors: { [EDIT_FORM.blockId]: clip(message, 1000) } });
 
 interface Submission {
   user?: { id?: unknown; team_id?: unknown };
@@ -135,11 +132,15 @@ interface Submission {
   };
 }
 
-export const isEditSubmission = (payload: { type?: unknown; view?: { callback_id?: unknown } }) =>
-  payload.type === "view_submission" && payload.view?.callback_id === EDIT_FORM.callbackId;
+type FormOptions = { waitUntil: (task: Promise<unknown>) => void; request: SlackHandle["request"] };
 
-export const isEditClosed = (payload: { type?: unknown; view?: { callback_id?: unknown } }) =>
-  payload.type === "view_closed" && payload.view?.callback_id === EDIT_FORM.callbackId;
+/** eve's `onView`: the Edit form's submit and cancel. Other views are not Steve's. */
+export async function handleEditView(event: SlackViewEvent, ctx: SlackViewContext): Promise<SlackViewResponse | void> {
+  if (event.callbackId !== EDIT_FORM.callbackId) return;
+  const options: FormOptions = { waitUntil: ctx.waitUntil, request: ctx.slack.request };
+  if (event.type === "close") return handleEditClosed(event.raw as Submission, options);
+  return handleEditSubmission(event.raw as Submission, options);
+}
 
 /**
  * Decision 75: the person cancelled the form. Release their claim and redraw
@@ -147,10 +148,7 @@ export const isEditClosed = (payload: { type?: unknown; view?: { callback_id?: u
  */
 export function handleEditClosed(
   payload: Submission,
-  { waitUntil, request = (operation, body) => callSlackApi({ botToken: undefined, operation, body }) }: {
-    waitUntil: (task: Promise<unknown>) => void;
-    request?: SlackHandle["request"];
-  },
+  { waitUntil, request }: FormOptions,
 ) {
   const meta = decodeFormMeta(payload.view?.private_metadata);
   const userId = typeof payload.user?.id === "string" ? payload.user.id : "";
@@ -181,10 +179,7 @@ export function handleEditClosed(
  */
 export async function handleEditSubmission(
   payload: Submission,
-  { waitUntil, request = (operation, body) => callSlackApi({ botToken: undefined, operation, body }) }: {
-    waitUntil: (task: Promise<unknown>) => void;
-    request?: SlackHandle["request"];
-  },
+  { waitUntil, request }: FormOptions,
 ): Promise<FormResponse> {
   const meta = decodeFormMeta(payload.view?.private_metadata);
   const userId = typeof payload.user?.id === "string" ? payload.user.id : "";
@@ -219,14 +214,14 @@ export async function handleEditSubmission(
     log(receipt.outcome);
     const slack: SlackHandle = {
       channelId: meta.channelId, threadTs: meta.threadTs, codeChannel: false, teamId, request,
-      uploadFiles: () => Promise.reject(new Error("Steve's form route uploads no files.")),
+      uploadFiles: () => Promise.reject(new Error("Steve's Edit form uploads no files.")),
     } as SlackHandle;
     waitUntil(finishSettle(slack, {
       actor, userId, cardId: meta.cardId, version: meta.version, messageTs: meta.messageTs, receipt,
       line: settledLine(receipt).replace("Approved by you", "Your wording, approved by you"),
       threadTs: meta.threadTs, digestTs: meta.digestTs,
     }));
-    return { response_action: "clear" };
+    return { action: "clear" };
   } catch (error) {
     const problem = error instanceof DeskProblem ? error.problem : undefined;
     log(problem?.code ?? "desk_unavailable");

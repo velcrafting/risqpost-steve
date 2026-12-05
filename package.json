@@ -11,7 +11,7 @@
   "dependencies": {
     "@vercel/blob": "2.9.0",
     "ai": "7.0.187",
-    "eve": "1.6.1",
+    "eve": "1.9.0",
     "zod": "4.6.7"
   },
   "scripts": {
