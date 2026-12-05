@@ -73,7 +73,8 @@ export default defineTool({
     // `history` comes newest first; `replies` oldest first.
     const ordered = threadTs ? raw : [...raw].reverse();
     const messages = ordered.slice(-LIMIT)
-      .filter(message => typeof message.text === "string" && message.text)
+      // Only what people wrote: no joins, topic changes or other system lines.
+      .filter(message => typeof message.text === "string" && message.text && (!message.subtype || message.subtype === "thread_broadcast"))
       .map(message => ({
         author: typeof message.user === "string" ? message.user : null,
         text: String(message.text),

@@ -139,6 +139,7 @@ test("read_conversation reads only for a member of the conversation, oldest firs
     if (method === "conversations.history") {
       return Response.json({ ok: true, messages: [
         { user: "UB", text: "newest", ts: "1796400060.000200" },
+        { user: "UC", subtype: "channel_join", text: "<@UC> has joined the channel", ts: "1796400030.000100" },
         { user: "UA", text: "oldest", ts: "1796400000.000100" },
       ] });
     }
