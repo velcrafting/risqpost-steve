@@ -10,6 +10,7 @@ import {
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
 import { addPlace, caughtUp, follow, removePlace } from "./card-trail.ts";
+import { openReasonForm } from "./reason-form.ts";
 import { isDirectMessage, showCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
 
 export const CARD_ACTIONS = {
@@ -268,7 +269,9 @@ export async function handleCardAction(
   if (kind === "claim" || kind === "release") {
     // Decision 75: start or stop working on the card. The card redraws with its new version.
     try {
-      const card = kind === "claim" ? await desk.claimCard(actor, cardId) : await desk.releaseCard(actor, cardId);
+      // Decision 83: the version on the button and a key from the click, so a retried click changes nothing.
+      const request = { version, idempotencyKey: `${action.actionId}:${cardId}:${version}:${userId}` };
+      const card = kind === "claim" ? await desk.claimCard(actor, cardId, request) : await desk.releaseCard(actor, cardId, request);
       await updateMessage(slack, messageTs, drawCard(card, new Date(), { digestTs }));
       logOutcome(kind === "claim" ? "claimed" : "released");
     } catch (error) {
@@ -299,6 +302,28 @@ export async function handleCardAction(
     } catch (error) {
       const notFound = error instanceof DeskProblem && error.problem.code === "not_found";
       // In a shared conversation (a room, decision 80) the card is not this person's to redraw.
+      if (notFound && isDirectMessage(slack.channelId)) await updateMessage(slack, messageTs, drawRefusal(unavailable));
+      logOutcome(error instanceof DeskProblem ? error.problem.code : "desk_unavailable");
+      await tellClicker(notFound ? unavailable : `${cannotReach} Nothing was recorded.`);
+    }
+    return true;
+  }
+
+  if (kind === "hold" || kind === "skip" || kind === "decline") {
+    // Decision 83: ask the person why first. The form files the action on submit.
+    try {
+      const card = await desk.getCard(actor, cardId);
+      if (card.version !== version || !card.allowed.includes(kind)) {
+        await refreshCard(slack, messageTs, actor, cardId, digestTs);
+        logOutcome("stale");
+        await tellClicker("This card changed. Open it again and retry.");
+        return true;
+      }
+      const opened = await openReasonForm(slack, action, card, { action: kind, cardId, version, messageTs, ...(digestTs && { digestTs }) });
+      logOutcome(opened ? "form_opened" : "form_failed");
+      if (!opened) await tellClicker(`Open this card in your DM with Steve to ${kind} it.`);
+    } catch (error) {
+      const notFound = error instanceof DeskProblem && error.problem.code === "not_found";
       if (notFound && isDirectMessage(slack.channelId)) await updateMessage(slack, messageTs, drawRefusal(unavailable));
       logOutcome(error instanceof DeskProblem ? error.problem.code : "desk_unavailable");
       await tellClicker(notFound ? unavailable : `${cannotReach} Nothing was recorded.`);

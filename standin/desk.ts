@@ -18,6 +18,10 @@ type Group = {
   second_approval: boolean;
   checks: string[];
   escalation_reasons: Reason[];
+  /** Decision 83: the reasons a person picks to skip or decline, and whether a hold needs their note. */
+  skip_reasons: Card["escalation_reasons"];
+  decline_reasons: Card["escalation_reasons"];
+  hold_note_required: boolean;
 };
 
 /** Decision 80: a room the desk wants in chat, with its members as fixture people. */
@@ -187,6 +191,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
   }));
   /** Decision 82: cards made from drafts, and suggestions, by request key. */
   const proposals = new Map<string, { actor: string; personId: string; signature: string; cardId: string }>();
+  /** Decision 83: claim and release keys already used, with who used them for what. */
+  const claimKeys = new Map<string, string>();
   const writes = new Map<string, { actor: string; personId: string; signature: string; receipt: Receipt }>();
 
   function visibleCard(person: FixturePerson, id: string) {
@@ -313,7 +319,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
 
     const body = operation === "decisions"
       ? objectBody(value, ["version", "choice_id", "text"])
-      : objectBody(value, ["version", "action", "reason_id", "receipt_id"]);
+      : objectBody(value, ["version", "action", "reason_id", "receipt_id", "note"]);
     if (typeof body.version !== "string") throw invalidRequest("Send the card version as text.");
     let action: Receipt["action"] = "decide";
     if (operation === "actions") {
@@ -342,6 +348,16 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     let historyNote = card.historyNote;
     let choices = card.choices;
     let summary: string;
+    // Decision 83: the person's own words. The desk keeps them; it never writes them.
+    const note = typeof body.note === "string" ? body.note.trim() : "";
+    if (Object.hasOwn(body, "note") && (!note || note.length > 2000)) throw invalidRequest("Write a note of up to 2,000 characters.");
+    /** A reason from the card's list for this action, when it lists any. */
+    const pickReason = (list: Card["escalation_reasons"], what: string) => {
+      if (!list.length) return undefined;
+      const reason = list.find(({ id }) => id === body.reason_id);
+      if (!reason) throw new DeskError(422, { code: "invalid_reason", message: `Choose a reason to ${what} from the card's list.` });
+      return reason;
+    };
     if (action === "decide") {
       let choice: Card["choices"][number];
       if (typeof body.choice_id === "string" && !Object.hasOwn(body, "text")) {
@@ -375,23 +391,29 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     } else {
       switch (action) {
         case "hold":
+          if (card.group.hold_note_required && !note) throw invalidRequest("Say why you're holding this card.");
           state = outcome = "held";
           summary = "held the card";
+          if (note) historyNote = `${person.display_name} held the card: ${note}`;
           break;
-        case "skip":
+        case "skip": {
+          const reason = pickReason(card.group.skip_reasons, "skip");
           outcome = "skipped";
-          summary = "skipped the card";
+          summary = `skipped the card${reason ? ` (${reason.label})` : ""}`;
           break;
-        case "decline":
+        }
+        case "decline": {
+          const reason = pickReason(card.group.decline_reasons, "decline");
           next = sentBy ? people.get(sentBy) : undefined;
           if (!next) throw new Error("A declined card has no sender.");
           state = "waiting";
           outcome = "declined";
-          summary = "declined the decision";
-          historyNote = `${person.display_name} ${summary}. Choose again.`;
+          summary = `declined the decision${reason ? ` (${reason.label})` : ""}`;
+          historyNote = `${person.display_name} ${summary}. Choose again.${note ? ` "${note}"` : ""}`;
           choices = card.drafted;
           sentBy = null;
           break;
+        }
         case "escalate": {
           const reason = card.group.escalation_reasons.find(({ id }) => id === body.reason_id);
           if (!reason) {
@@ -421,7 +443,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       at,
       summary: `${person.display_name} ${summary} · ${at.slice(11, 16)}`,
       next: next ? personView(next) : null,
-      undo_until: new Date(now() + UNDO_MINUTES * 60_000).toISOString(),
+      // Decision 83: an escalation or a decline has no undo window on this desk.
+      ...(action !== "escalate" && action !== "decline" && { undo_until: new Date(now() + UNDO_MINUTES * 60_000).toISOString() }),
     };
     // Decision 82: a finished card that answers a chat thread says what to send there.
     if (action === "decide" && outcome === "done" && card.replyTo) {
@@ -469,8 +492,34 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     return receipt;
   }
 
+  /**
+   * Decision 83: a claim or release may carry the version the person saw and a key.
+   * A repeated key from the same person changes nothing and returns the card as it is.
+   */
+  function claimRequest(person: FixturePerson, id: string, operation: "claim" | "release", key: string | null | undefined, value: unknown) {
+    const card = visibleCard(person, id);
+    if (key !== null && key !== undefined) {
+      if (key.length < 8 || key.length > 200) throw invalidRequest("Send an Idempotency-Key between 8 and 200 characters.");
+      const seen = claimKeys.get(key);
+      if (seen) {
+        if (seen !== `${person.id}:${operation}:${id}`) throw invalidRequest("This request key has already been used. Use a new key.");
+        return true;
+      }
+    }
+    if (value !== undefined && value !== null) {
+      const { version } = objectBody(value, ["version"]);
+      if (version !== undefined && typeof version !== "string") throw invalidRequest("Send the card version as text.");
+      if (typeof version === "string" && version !== card.summary.version) {
+        throw new DeskError(409, { code: "stale", message: "This card changed. Open it again and retry." });
+      }
+    }
+    if (key) claimKeys.set(key, `${person.id}:${operation}:${id}`);
+    return false;
+  }
+
   /** Claim the card for this person, or renew their claim (decision 75). */
-  function claim(person: FixturePerson, id: string) {
+  function claim(person: FixturePerson, id: string, key?: string | null, value?: unknown) {
+    if (claimRequest(person, id, "claim", key, value)) return getCard(person, id);
     const card = visibleCard(person, id);
     const actions = allowed(card, person, now());
     if (!actions.includes("claim") && !actions.includes("release")) requireAction(card, person, "claim");
@@ -480,7 +529,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
   }
 
   /** Release this person's claim. Releasing a card nobody holds changes nothing. */
-  function release(person: FixturePerson, id: string) {
+  function release(person: FixturePerson, id: string, key?: string | null, value?: unknown) {
+    if (claimRequest(person, id, "release", key, value)) return getCard(person, id);
     const card = visibleCard(person, id);
     const holder = claimHolder(card, now());
     if (holder && holder !== person.id) requireAction(card, person, "release");
@@ -613,6 +663,9 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       choices: card.choices,
       allowed: allowed(card, person, at),
       escalation_reasons: card.group.escalation_reasons.map(({ id, label }) => ({ id, label })),
+      skip_reasons: card.group.skip_reasons,
+      decline_reasons: card.group.decline_reasons,
+      hold_note_required: card.group.hold_note_required,
       history_note: card.historyNote,
       ...(card.replyTo && { reply_to: card.replyTo }),
       ...(cardLink(id) && { link: cardLink(id) }),

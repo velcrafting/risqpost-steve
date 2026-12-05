@@ -44,6 +44,9 @@
       "approvers": ["p-buyer"],
       "second_approval": false,
       "checks": ["length", "no-bypass"],
+      "skip_reasons": [],
+      "decline_reasons": [],
+      "hold_note_required": false,
       "escalation_reasons": []
     },
     {
@@ -54,6 +57,9 @@
       "approvers": ["p-finance"],
       "second_approval": true,
       "checks": ["length", "no-bypass"],
+      "skip_reasons": [{ "id": "s-handled", "label": "Already handled elsewhere" }, { "id": "s-duplicate", "label": "A duplicate" }],
+      "decline_reasons": [{ "id": "d-amount", "label": "The amount is wrong" }, { "id": "d-terms", "label": "The terms need checking" }],
+      "hold_note_required": true,
       "escalation_reasons": [
         { "id": "r-finance", "label": "Needs the finance lead", "to": "p-finance" }
       ]

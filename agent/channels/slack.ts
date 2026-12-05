@@ -25,6 +25,7 @@ import { handleShortcut } from "../lib/shortcuts.ts";
 import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
 import { handleRoomAction } from "../lib/rooms.ts";
+import { handleReasonView, REASON_FORM } from "../lib/reason-form.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
 import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
@@ -64,7 +65,8 @@ export default slackChannel({
     await handleShortcut(shortcut, ctx);
   },
   // The Edit form's submit and cancel (decision 77): checked and filed with no model.
-  onView: handleEditView,
+  // Decision 83: the reason form for Hold, Skip and Decline.
+  onView: (event, ctx) => event.callbackId === REASON_FORM.callbackId ? handleReasonView(event, ctx) : handleEditView(event, ctx),
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
     if (await handleDigestAction(action, ctx)) return;

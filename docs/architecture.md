@@ -84,6 +84,8 @@ The desk's optional `listRooms` names rooms, their members and managers, and the
 
 A direct message from the agent panel names the conversation the person has open. `agent/lib/viewed-context.ts` checks the ids and gives the turn guidance. The `read_conversation` tool (`agent/tools/`) reads that private channel or thread for the person, after checking they belong to it (`groups:history`). The model files the agreed wording with the desk's `proposeDraft`, or adds wording to an existing card with `suggestEdit`; both need the person's approval. The desk checks and routes the draft. When a decision finishes a card with `reply_to`, the receipt's `reply` tells Steve what to send in that thread, and `finishSettle` sends it once, naming the approver.
 
+Hold, Skip and Decline ask the person why before anything goes to the desk (decision 83). In the button lane, `agent/lib/reason-form.ts` opens a Slack form with the card's reasons for that action and a note; the person's submit is the approval, and the form files `actOnCard` with their `reason_id` and `note`. In the conversation lane the model asks with `ask_question`. Steve offers Undo only while a receipt's `undo_until` is set and ahead.
+
 ## Where things live
 
 | Path | What it is | Who writes it |

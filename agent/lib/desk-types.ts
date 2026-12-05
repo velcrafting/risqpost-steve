@@ -57,6 +57,9 @@ export type Card = {
     "id": string;
     "label": string;
   }>;
+  "skip_reasons"?: Array<Reason>;
+  "decline_reasons"?: Array<Reason>;
+  "hold_note_required"?: boolean;
   "history_note"?: string | null;
   "link"?: string | null;
   "claimed_by"?: Claim | null;
@@ -87,6 +90,7 @@ export type ActionRequest = {
   "action": "hold" | "skip" | "escalate" | "decline" | "undo";
   "reason_id"?: string;
   "receipt_id"?: string;
+  "note"?: string;
 };
 
 export type Receipt = {
@@ -98,6 +102,7 @@ export type Receipt = {
   "at": string;
   "summary": string;
   "next"?: Person | null;
+  "recipients"?: Array<Person>;
   "undo_until"?: string | null;
   "reply"?: {
     "channel": string;
@@ -162,6 +167,15 @@ export type DraftRequest = {
 export type SuggestionRequest = {
   "version": string;
   "text": string;
+};
+
+export type Reason = {
+  "id": string;
+  "label": string;
+};
+
+export type ClaimRequest = {
+  "version"?: string;
 };
 
 export type ProblemCode = Problem["code"];

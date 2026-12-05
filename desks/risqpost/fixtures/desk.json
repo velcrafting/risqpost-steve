@@ -87,6 +87,9 @@
       "checks": [
         "length"
       ],
+      "skip_reasons": [],
+      "decline_reasons": [],
+      "hold_note_required": false,
       "escalation_reasons": []
     },
     {
@@ -108,6 +111,9 @@
         "no-promise",
         "no-dm-ask"
       ],
+      "skip_reasons": [{ "id": "s-handled", "label": "Already handled elsewhere" }, { "id": "s-no-answer", "label": "Needs no answer" }],
+      "decline_reasons": [{ "id": "d-tone", "label": "The tone is wrong" }, { "id": "d-facts", "label": "The facts need checking" }],
+      "hold_note_required": true,
       "escalation_reasons": [
         {
           "id": "r-legal",
@@ -137,6 +143,9 @@
       "checks": [
         "length"
       ],
+      "skip_reasons": [],
+      "decline_reasons": [],
+      "hold_note_required": false,
       "escalation_reasons": []
     }
   ],

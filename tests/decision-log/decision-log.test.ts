@@ -16,7 +16,7 @@ const argument = (value: unknown) => typeof value === "string" ? JSON.parse(valu
 test("/steve log makes a read-only canvas of recent decisions and shares it only with the asker", async t => {
   const steve = await startSteve(t, { now: Date.now(), reply: canvasReply });
   const card = fixture.cards.find(card => card.id === "c-103")!;
-  const held = await steve.deskWrite("/v1/cards/c-103/actions", "slack:TTEST:UREVIEW", { version: "1", action: "hold" });
+  const held = await steve.deskWrite("/v1/cards/c-103/actions", "slack:TTEST:UREVIEW", { version: "1", action: "hold", note: "Waiting on the customer." });
   assert.equal(held.status, 200);
 
   assert.equal(await steve.command("log"), 200);

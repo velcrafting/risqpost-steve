@@ -268,12 +268,13 @@ test("invalid request shapes and keys record nothing", async () => {
 
 test("holding and skipping leave the waiting list and a new desk resets fixture state", async () => {
   const { call, getCard, waitingFor } = setup();
-  for (const [id, action, state, outcome] of [
-    ["c-101", "hold", "held", "held"],
-    ["c-103", "skip", "done", "skipped"],
-  ]) {
+  // This desk asks for a note on a hold and a listed reason on a skip (decision 83).
+  for (const [id, action, state, outcome, why] of [
+    ["c-101", "hold", "held", "held", { note: "Waiting on the customer." }],
+    ["c-103", "skip", "done", "skipped", { reason_id: "s-handled" }],
+  ] as const) {
     const receipt = await call<Receipt>("POST", `${card(id)}/actions`, 200, {
-      key: `${action}-${id}`, body: { version: "1", action },
+      key: `${action}-${id}`, body: { version: "1", action, ...why },
     });
     assert.equal(receipt.outcome, outcome);
     const updated = await getCard(id);
@@ -310,7 +311,7 @@ test("recent receipts cover only cards the person can see, oldest first, and nee
   const receipts = (actor: string) =>
     call<{ receipts: Receipt[] }>("GET", `/v1/receipts?since=${encodeURIComponent(since)}`, 200, { actor });
   assert.deepEqual((await receipts(reviewer)).receipts, []);
-  await call<Receipt>("POST", `${card("c-103")}/actions`, 200, { key: "hold-103", body: { version: "1", action: "hold" } });
+  await call<Receipt>("POST", `${card("c-103")}/actions`, 200, { key: "hold-103", body: { version: "1", action: "hold", note: "Waiting on the customer." } });
   await call<Receipt>("POST", `${card("c-201")}/decisions`, 200, {
     actor: owner, key: "owner-c201", body: { version: "1", choice_id: "a" },
   });

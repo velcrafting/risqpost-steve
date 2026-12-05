@@ -220,6 +220,12 @@ with a line naming who approved it.
    says you're working on it; cancel the form and the line goes. As `p-lead`,
    open the complaint on a legal hold (`c-104`) with `/steve`: it shows the
    reason and no buttons.
+8. **Reasons (decision 83).** Open a card in your DM with Steve and click
+   **Hold**: a form asks why, and Slack asks again if you leave it blank.
+   Submit: the card settles to one line, with no Undo button. Click
+   **Skip** on another card: the form lists the card's reasons. As
+   `p-approver`, **Decline** opens the same form with the decline reasons. An
+   escalation or a decline offers no Undo.
 
 ## Invoices desk
 

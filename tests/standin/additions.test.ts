@@ -1,6 +1,8 @@
 /**
  * Decision 75: the desk's four additions, as the stand-in keeps them:
- * a card on hold, decline, claim and release, and undo.
+ * a card on hold, decline, claim and release, and undo. Decision 83 adds
+ * a person's reason for hold, skip and decline, claim keys and versions,
+ * and no Undo where the desk has no undo window.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -61,16 +63,25 @@ test("the second approver declines: the card goes back to its sender with the dr
   assert.equal(sent.outcome, "awaiting_approval");
   // Only the approver may decline, and only while it awaits approval.
   assert.equal((await getCard("c-101", approver)).allowed.includes("decline"), true);
-  const early = await act("c-102", reviewer, { version: "1", action: "decline" }, "decline-early-1", 403);
+  const early = await act("c-102", reviewer, { version: "1", action: "decline", reason_id: "d-tone" }, "decline-early-1", 403);
   assert.equal(early.code, "refused");
 
-  const declined = await act("c-101", approver, { version: "2", action: "decline" }, "decline-c101-1");
+  // Decision 83: a decline names one of the card's reasons, never one of its own.
+  assert.deepEqual((await getCard("c-101", approver)).decline_reasons?.map(({ id }) => id), ["d-tone", "d-facts"]);
+  const unlisted = await act("c-101", approver, { version: "2", action: "decline", reason_id: "d-other" }, "decline-c101-0", 422);
+  assert.equal(unlisted.code, "invalid_reason");
+  const missing = await act("c-101", approver, { version: "2", action: "decline" }, "decline-c101-00", 422);
+  assert.equal(missing.code, "invalid_reason");
+
+  const declined = await act("c-101", approver, { version: "2", action: "decline", reason_id: "d-tone", note: "Softer, please." }, "decline-c101-1");
   assert.equal(declined.action, "decline");
+  // The desk has no undo window for a decline, so it offers none.
+  assert.equal(declined.undo_until ?? null, null);
   assert.equal(declined.outcome, "declined");
   assert.equal(declined.next?.id, "p-reviewer");
   const back = await getCard("c-101", reviewer);
   assert.equal(back.state, "waiting");
-  assert.match(back.history_note ?? "", /declined the decision\. Choose again\./);
+  assert.equal(back.history_note, 'Ilya Brandt declined the decision (The tone is wrong). Choose again. "Softer, please."');
   assert.ok(back.choices.length > 0);
   assert.equal(back.allowed.includes("decide"), true);
   assert.equal(back.allowed.includes("decline"), false);
@@ -146,8 +157,52 @@ test("undo restores the card for its actor until the deadline, and only the last
   assert.equal(twice.code, "invalid_request");
 
   // After the deadline the desk refuses, in its own words.
-  const held = await act("c-102", reviewer, { version: restored.version, action: "hold" }, "hold-c102-1");
+  const held = await act("c-102", reviewer, { version: restored.version, action: "hold", note: "Waiting on the customer." }, "hold-c102-1");
   clock.now = start + (UNDO_MINUTES + 1) * minute;
   const late = await act("c-102", reviewer, { version: (await getCard("c-102", reviewer)).version, action: "undo", receipt_id: held.id }, "undo-c102-3", 422);
   assert.equal(late.message, "This can no longer be undone.");
+});
+
+test("decision 83: hold, skip and decline carry the person's reason, as the card asks for it", async () => {
+  const { getCard, act } = setup();
+  const card = await getCard("c-103", reviewer);
+  assert.deepEqual(card.skip_reasons?.map(({ id }) => id), ["s-handled", "s-no-answer"]);
+  assert.equal(card.hold_note_required, true);
+
+  // A hold here needs the person's own words; blank or too long is refused.
+  assert.equal((await act("c-103", reviewer, { version: "1", action: "hold" }, "hold-0-c83", 422)).code, "invalid_request");
+  assert.equal((await act("c-103", reviewer, { version: "1", action: "hold", note: "" }, "hold-00-c83", 422)).code, "invalid_request");
+  assert.equal((await act("c-103", reviewer, { version: "1", action: "hold", note: "x".repeat(2001) }, "hold-000-c83", 422)).code, "invalid_request");
+  // A skip names one of the listed reasons.
+  assert.equal((await act("c-103", reviewer, { version: "1", action: "skip" }, "skip-0-c83", 422)).code, "invalid_reason");
+  const skipped = await act("c-103", reviewer, { version: "1", action: "skip", reason_id: "s-no-answer" }, "skip-1-c83");
+  assert.equal(skipped.summary, "Mara Quill skipped the card (Needs no answer) · 14:02");
+
+});
+
+test("decision 83: an escalation offers no Undo, a decision does", async () => {
+  const { getCard, act } = setup();
+  const escalated = await act("c-102", reviewer, { version: "1", action: "escalate", reason_id: "r-legal" }, "escalate-1-c83");
+  assert.equal(escalated.outcome, "escalated");
+  assert.equal(escalated.undo_until ?? null, null);
+  assert.ok((await getCard("c-102", lead)).id);
+});
+
+test("decision 83: claim and release take an optional version and key; a repeated key changes nothing", async () => {
+  const { call, getCard } = setup();
+  const claim = (body: unknown, key?: string, status = 200) => call<Card & Problem>("POST", "/v1/cards/c-102/claim", status, reviewer, body, key);
+  const release = (body: unknown, key?: string, status = 200) => call<Card & Problem>("POST", "/v1/cards/c-102/release", status, reviewer, body, key);
+
+  assert.equal((await claim({ version: "9" }, "claim-stale-c83", 409)).code, "stale");
+  const claimed = await claim({ version: "1" }, "claim-1-c83");
+  assert.equal(claimed.version, "2");
+  // The same key again returns the card as it is now, and claims nothing more.
+  assert.equal((await claim({ version: "1" }, "claim-1-c83")).version, "2");
+  // A key reused for something else is refused.
+  assert.equal((await release({ version: "2" }, "claim-1-c83", 422)).code, "invalid_request");
+
+  const released = await release({ version: "2" }, "release-1-c83");
+  assert.equal(released.claimed_by, undefined);
+  assert.equal((await release({ version: "2" }, "release-1-c83")).version, released.version);
+  assert.equal((await getCard("c-102", reviewer)).version, released.version);
 });

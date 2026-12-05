@@ -11,6 +11,8 @@ import { createFakeSlack, type SlackMessageCall } from "../support/fake-slack.ts
 import { signSlackAction } from "../support/sign-slack.ts";
 import { blockControls, blockLines, messageBlocks } from "../support/blocks.ts";
 import { FEEDBACK_ACTION, feedbackBlocks, handleFeedback } from "../../agent/lib/feedback.ts";
+import { drawReasonForm, handleReasonSubmission, handleReasonView, REASON_FORM } from "../../agent/lib/reason-form.ts";
+import { createHmac } from "node:crypto";
 
 const now = Date.parse("2026-12-02T14:02:00Z");
 const deskOrigin = "http://desk.invalid";
@@ -309,27 +311,129 @@ test("a double click records only one desk receipt", async t => {
   assert.equal((await activity("c-103")).length, 1);
 });
 
+/** Submit the reason form Steve opened, as the person would. */
+async function submitReason(calls: { method: string; body: SlackMessageCall }[], { reason, note }: { reason?: string; note?: string }) {
+  const opened = calls.findLast(call => call.method === "views.open");
+  assert.ok(opened, "Steve opened the reason form");
+  const view = JSON.parse(String(opened.body.view)) as { private_metadata: string };
+  const values: Record<string, Record<string, unknown>> = {
+    [REASON_FORM.noteBlock]: { [REASON_FORM.noteAction]: { value: note ?? null } },
+    ...(reason && { [REASON_FORM.pickBlock]: { [REASON_FORM.pickAction]: { selected_option: { value: reason } } } }),
+  };
+  const pending: Promise<unknown>[] = [];
+  const request = async (method: string, body: Record<string, unknown>) => {
+    calls.push({ method, body: body as SlackMessageCall });
+    return { ok: true };
+  };
+  const answer = await handleReasonSubmission(
+    { user: { id: "UREVIEW", team_id: "TTEST" }, view: { private_metadata: view.private_metadata, state: { values: values as never } } },
+    { waitUntil: task => pending.push(task), request: request as never },
+  );
+  await Promise.all(pending);
+  return answer;
+}
+
 for (const [kind, outcome, from] of [
   ["hold", "held", "⋯ menu"], ["skip", "skipped", "⋯ menu"],
   // Buttons on cards posted before the calm card keep working.
   ["hold", "held", "earlier button"], ["skip", "skipped", "earlier button"],
 ] as const) {
-  test(`${kind} from the ${from} uses the clicked version, redraws without controls and sends the receipt`, async t => {
-    const { activity } = setup(t);
+  test(`decision 83: ${kind} from the ${from} asks why first, then redraws without controls and sends the receipt`, async t => {
+    const { activity, requests } = setup(t);
     const { click, calls } = startChannel();
-    await click(from === "⋯ menu"
-      ? { actionId: CARD_ACTIONS.more, selectedOptionValue: encodeMoreRef({ cardId: "c-103", version: "1", action: kind }) }
-      : { ...open("c-103"), actionId: CARD_ACTIONS[kind] });
+    await click({
+      ...(from === "⋯ menu"
+        ? { actionId: CARD_ACTIONS.more, selectedOptionValue: encodeMoreRef({ cardId: "c-103", version: "1", action: kind }) }
+        : { ...open("c-103"), actionId: CARD_ACTIONS[kind] }),
+      triggerId: "trigger-1",
+    });
+    // The click only opens the form: nothing is written yet.
+    assert.deepEqual(calls.map(call => call.method), ["views.open"]);
+    assert.equal(requests.filter(request => request.method === "POST").length, 0);
+    const view = JSON.parse(String(calls[0].body.view)) as { blocks: { block_id?: string; optional?: boolean; element?: { options?: { value: string }[] } }[] };
+    const pick = view.blocks.find(block => block.block_id === REASON_FORM.pickBlock);
+    const note = view.blocks.find(block => block.block_id === REASON_FORM.noteBlock);
+    if (kind === "skip") assert.deepEqual(pick?.element?.options?.map(option => option.value), ["s-handled", "s-no-answer"]);
+    else assert.equal(pick, undefined);
+    // This desk needs the person's own words for a hold.
+    assert.equal(note?.optional, kind !== "hold");
+
+    // Submitting without what the desk needs is refused in the form.
+    if (kind === "hold") assert.equal((await submitReason(calls, {})).action, "errors");
+    assert.deepEqual(await activity("c-103"), []);
+
+    const answer = await submitReason(calls, kind === "skip" ? { reason: "s-handled" } : { note: "Waiting on the customer." });
+    assert.deepEqual(answer, { action: "clear" });
     const [receipt] = await activity("c-103");
     assert.equal(receipt.outcome, outcome);
-    assert.deepEqual(calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
-    assert.equal(calls[0].body.ts, messageTs);
+    const sent = calls.slice(1);
+    assert.deepEqual(sent.map(call => call.method), ["chat.update", "chat.postMessage"]);
+    assert.equal(sent[0].body.ts, messageTs);
     // Only View receipt is left, and the embed is cleared.
-    assert.deepEqual(blockControls(calls[0].body.blocks).map(control => control.action_id), [CARD_ACTIONS.receipt]);
-    assert.deepEqual(calls[0].body.attachments, []);
-    checkReceiptLine(calls[1].body, `Mara Quill ${outcome} the card · 14:02`);
+    assert.deepEqual(blockControls(sent[0].body.blocks).map(control => control.action_id), [CARD_ACTIONS.receipt]);
+    assert.deepEqual(sent[0].body.attachments, []);
+    checkReceiptLine(sent[1].body, receipt.summary);
+    assert.match(receipt.summary, kind === "skip" ? /Already handled elsewhere/ : /Mara Quill held the card/);
   });
 }
+
+test("decision 83: a reason the desk doesn't list is shown in the form, at the reason, and nothing is recorded", async t => {
+  const { activity } = setup(t);
+  const { click, calls } = startChannel();
+  await click({ ...open("c-103"), actionId: CARD_ACTIONS.skip, triggerId: "trigger-1" });
+  const answer = await submitReason(calls, { reason: "s-other" });
+  assert.equal(answer.action, "errors");
+  assert.deepEqual(Object.keys((answer as { errors: Record<string, string> }).errors), [REASON_FORM.pickBlock]);
+  assert.deepEqual(await activity("c-103"), []);
+  assert.deepEqual(calls.map(call => call.method), ["views.open"]);
+});
+
+test("decision 83: eve hands the reason form to onView; a cancel or another app's view records nothing", async t => {
+  const { activity } = setup(t);
+  const fake = createFakeSlack();
+  const channel = slackChannel({
+    credentials: { botToken: "slack-test-credential", signingSecret: fakeSigningSecret },
+    api: { apiBaseUrl: "https://slack.invalid/api/", fetch: fake.fetch },
+    onView: handleReasonView,
+  });
+  const route = channel.routes.find(route => route.transport !== "websocket" && route.method === "POST");
+  assert.ok(route && route.transport !== "websocket");
+  const pending: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (task: Promise<unknown>) => pending.push(task), params: {}, requestIp: null } as never;
+  const deliver = async (payload: Record<string, unknown>) => {
+    const body = new URLSearchParams({ payload: JSON.stringify({ team: { id: "TTEST" }, user: { id: "UREVIEW", team_id: "TTEST" }, ...payload }) }).toString();
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = "v0=" + createHmac("sha256", fakeSigningSecret).update(`v0:${timestamp}:${body}`).digest("hex");
+    const response = await route.handler(new Request("https://agent.invalid/eve/v1/slack", {
+      method: "POST", body,
+      headers: { "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": timestamp, "x-slack-signature": signature },
+    }), ctx);
+    await Promise.all(pending);
+    return response;
+  };
+  const card = { title: "Reply", skip_reasons: [{ id: "s-handled", label: "Already handled elsewhere" }] };
+  const { private_metadata } = drawReasonForm(card, { action: "skip", cardId: "c-103", version: "1", channelId: "DTEST", messageTs, threadTs });
+  const state = (reason: string) => ({ values: { [REASON_FORM.pickBlock]: { [REASON_FORM.pickAction]: { selected_option: { value: reason } } } } });
+
+  await deliver({ type: "view_closed", view: { callback_id: REASON_FORM.callbackId, private_metadata } });
+  await deliver({ type: "view_submission", view: { callback_id: "someone.else", private_metadata, state: state("s-handled") } });
+  assert.deepEqual(await activity("c-103"), []);
+
+  const filed = await deliver({ type: "view_submission", view: { callback_id: REASON_FORM.callbackId, private_metadata, state: state("s-handled") } });
+  assert.equal(filed.status, 200);
+  assert.equal((await activity("c-103"))[0]?.outcome, "skipped");
+  assert.deepEqual(fake.calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
+});
+
+test("decision 83: a Hold click with no form trigger, or outside a DM, tells the person where to do it and writes nothing", async t => {
+  const { requests } = setup(t);
+  const { click, calls } = startChannel();
+  await click({ ...open("c-103"), actionId: CARD_ACTIONS.hold });
+  assert.deepEqual(calls.map(({ method, body }) => [method, body.text]), [
+    ["chat.postEphemeral", "Open this card in your DM with Steve to hold it."],
+  ]);
+  assert.equal(requests.filter(request => request.method === "POST").length, 0);
+});
 
 test("a closed desk leaves the controls and privately confirms no action was recorded", async t => {
   const { close, activity } = setup(t);
@@ -435,7 +539,8 @@ test("once nothing waits for the person, Steve ticks the digest the cards came f
     assert.equal(decodeMoreRef(hold.value)?.digestTs, digestTs);
     const [approve] = controls(card.body, CARD_ACTIONS.decide);
     assert.equal(decodeCardRef(approve.value)?.digestTs, digestTs);
-    assert.equal(await click({ actionId: hold.action_id, value: hold.value, messageTs: `1796220300.00000${index}` }), 200);
+    assert.equal(await click({ actionId: hold.action_id, value: hold.value, messageTs: `1796220300.00000${index}`, triggerId: `trigger-${index}` }), 200);
+    assert.deepEqual(await submitReason(calls, { note: "Waiting on the customer." }), { action: "clear" });
     // The tick comes only after the last card leaves the person's hands.
     assert.equal(ticks().length, index === 2 ? 1 : 0);
   }

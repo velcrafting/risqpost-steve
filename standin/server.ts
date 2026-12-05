@@ -53,7 +53,7 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       replayClock = write.at;
       replayId = write.receipt;
       try {
-        if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card);
+        if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card, write.key, write.body);
         else if (write.operation === "drafts") fresh.proposeDraft(write.actor, person, write.key, write.body);
         else if (write.operation === "suggestions") fresh.suggestEdit(write.actor, person, write.card, write.key, write.body);
         else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
@@ -192,11 +192,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
           if (operation === "activity") return Response.json({ receipts: desk.listActivity(person, id) });
         }
         if (request.method === "POST" && (operation === "claim" || operation === "release")) {
+          // Decision 83: an optional version and Idempotency-Key make a retry safe.
+          const text = await request.text();
+          let body: unknown = null;
+          if (text.trim()) {
+            try { body = JSON.parse(text); } catch { return problem(422, "invalid_request", "Send the body as JSON."); }
+          }
+          const key = request.headers.get("idempotency-key");
           const at = now();
           const before = desk.cardVersion(id);
           const card = await record(
-            (next) => { next.writes.push({ at, actor, person: person.id, card: id, operation, key: null, body: null }); },
-            () => desk[operation](person, id),
+            (next) => { next.writes.push({ at, actor, person: person.id, card: id, operation, key, body }); },
+            () => desk[operation](person, id, key, body),
           );
           if (card.version !== before) announce(id, context);
           return Response.json(card);

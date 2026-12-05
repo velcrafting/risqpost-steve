@@ -87,7 +87,10 @@ export const desk = {
   actOnCard: (
     actor: string,
     cardId: string,
-    action: { version: string; action: "hold" | "skip" | "escalate" | "decline" | "undo"; reason_id?: string; receipt_id?: string },
+    action: {
+      version: string; action: "hold" | "skip" | "escalate" | "decline" | "undo";
+      reason_id?: string; receipt_id?: string; note?: string;
+    },
     idempotencyKey: string,
   ) =>
     call<Receipt>({
@@ -98,13 +101,16 @@ export const desk = {
       idempotencyKey,
     }),
 
-  /** Decision 75: start working on a card, or renew the claim. Returns the card with its new version. */
-  claimCard: (actor: string, cardId: string) =>
-    call<Card>({ method: "POST", path: `${card(cardId)}/claim`, actor }),
+  /**
+   * Decision 75: start working on a card, or renew the claim. Returns the card with its new version.
+   * Decision 83: the version the person saw and a key make a retry safe; both are optional.
+   */
+  claimCard: (actor: string, cardId: string, { version, idempotencyKey }: { version?: string; idempotencyKey?: string } = {}) =>
+    call<Card>({ method: "POST", path: `${card(cardId)}/claim`, actor, idempotencyKey, ...(version && { body: { version } }) }),
 
   /** Decision 75: stop working on a card. */
-  releaseCard: (actor: string, cardId: string) =>
-    call<Card>({ method: "POST", path: `${card(cardId)}/release`, actor }),
+  releaseCard: (actor: string, cardId: string, { version, idempotencyKey }: { version?: string; idempotencyKey?: string } = {}) =>
+    call<Card>({ method: "POST", path: `${card(cardId)}/release`, actor, idempotencyKey, ...(version && { body: { version } }) }),
 
   listActivity: (actor: string, cardId: string) =>
     call<{ receipts: Receipt[] }>({ method: "GET", path: `${card(cardId)}/activity`, actor }),

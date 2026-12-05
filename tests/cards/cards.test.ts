@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { CARD_ACTIONS, decodeCardRef, decodeMoreRef } from "../../agent/lib/card-actions.ts";
 import {
   EMBED_COLORS, drawActivity, drawCard, drawMoreMenu, drawDigest, drawEscalationPicker, drawReceipt, drawRefusal, drawSettled, drawWhy,
-  settledLine, timeLeft, timeUsedBar, toSlackMessage, type Drawn,
+  nextNames, settledLine, timeLeft, timeUsedBar, toSlackMessage, type Drawn,
 } from "../../agent/lib/cards.ts";
 import { blockControls, blockLines, messageBlocks } from "../support/blocks.ts";
 import type { Card, CardSummary, Digest, Receipt } from "../../agent/lib/desk-types.ts";
@@ -399,13 +399,13 @@ test("decision 75: a claim says who is working on the card, and More offers clai
   assert.ok(cardControls(free).some(control => control.action_id === CARD_ACTIONS.more + ".claim"));
 });
 
-test("decision 75: the approver gets Decline beside the Approve buttons, behind a confirm", () => {
+test("decision 75: the approver gets Decline beside the Approve buttons; the reason form asks why (decision 83)", () => {
   const drawn = drawCard({ ...card, state: "awaiting_approval", allowed: ["decide", "decline"] }, now);
   const ids = cardControls(drawn).map(control => control.action_id);
   assert.deepEqual(ids, [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.decline, CARD_ACTIONS.more + ".why", CARD_ACTIONS.more + ".watch"]);
   const first = cardControls(drawn)[2];
   assert.equal(first.style, "danger");
-  assert.ok(first.confirm);
+  assert.equal(first.confirm, undefined);
   assert.deepEqual(decodeCardRef(first.value!), { cardId: "c-1", version: "2" });
   assert.equal(cardControls(drawCard(card, now)).some(control => control.action_id === CARD_ACTIONS.decline), false);
 });
@@ -422,4 +422,19 @@ test("decision 75: the settled line offers Undo until the desk's deadline, then 
   const late = drawSettled(settled, "✅ Approved 1 by you", { undo: { id: "r-1", undo_until: "2026-12-02T11:59:00Z" }, now });
   assert.deepEqual(blockControls(late.blocks).map(control => control.action_id), [CARD_ACTIONS.receipt]);
   assert.equal(drawSettled(settled, "✅ Approved 1 by you", { undo: { id: "r-1" }, now }).blocks.length, 1);
+});
+
+test("decision 83: a receipt sent to several people names them all, in the desk's order", () => {
+  const people = [
+    { id: "p-a", display_name: "Approver A" }, { id: "p-b", display_name: "Approver B" }, { id: "p-c", display_name: "Approver C" },
+  ];
+  assert.equal(nextNames({ next: people[0], recipients: people }), "Approver A, Approver B or Approver C");
+  assert.equal(nextNames({ next: people[0], recipients: people.slice(0, 2) }), "Approver A or Approver B");
+  // Without a list, the one next person; without either, nobody.
+  assert.equal(nextNames({ next: people[1] }), "Approver B");
+  assert.equal(nextNames({}), undefined);
+  assert.equal(
+    settledLine({ ...receipt, outcome: "escalated", action: "escalate", next: people[0], recipients: people.slice(0, 2) }).endsWith("now with Approver A or Approver B"),
+    true,
+  );
 });

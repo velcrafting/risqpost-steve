@@ -102,7 +102,7 @@ test("a held card stays watched: a hold can be undone", async t => {
     actionId: `${CARD_ACTIONS.more}.watch`, value: JSON.stringify({ c: "c-101", v: "1", a: "watch" }), messageTs: cardTs,
   }));
   // The watcher holds it from another surface; the watch outlives the hold.
-  const receipt = await desk("/v1/cards/c-101/actions", reviewer, { version: "1", action: "hold" });
+  const receipt = await desk("/v1/cards/c-101/actions", reviewer, { version: "1", action: "hold", note: "Waiting on the customer." });
   assert.equal(receipt.outcome, "held");
   assert.deepEqual(await followChange("c-101", request), ["quiet"]);
   assert.equal((await readTrail("c-101")).followers.length, 1);

@@ -217,9 +217,21 @@ export function drawNudge(cards: CardSummary[]): Drawn {
   return { blocks, fallbackText };
 }
 
+/**
+ * Who the card went to. Decision 83: when the desk sent it to several people,
+ * any of whom may take it, the receipt lists them all.
+ */
+export function nextNames(receipt: Pick<Receipt, "next" | "recipients">): string | undefined {
+  const people = receipt.recipients?.length ? receipt.recipients : receipt.next ? [receipt.next] : [];
+  const names = [...new Set(people.map(({ display_name: name }) => name.trim()).filter(Boolean))];
+  if (!names.length) return undefined;
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
 /** How a settled card reads for the person who settled it. */
 export function settledLine(receipt: Receipt, choiceNumber?: number): string {
-  const next = receipt.next ? ` · now with ${receipt.next.display_name}` : "";
+  const who = nextNames(receipt);
+  const next = who ? ` · now with ${who}` : "";
   const approved = `Approved${choiceNumber ? " " + choiceNumber : ""} by you`;
   switch (receipt.outcome) {
     case "done": return `✅ ${approved}`;
@@ -486,13 +498,9 @@ export function drawCard(card: DeskCard, now: Date, { digestTs, room = false }: 
   if (!room && card.allowed.includes("decline")) {
     // Decision 75: the second approver may send the decision back to the person who sent it.
     buttons.unshift({
+      // Decision 83: the click opens a form that asks why; that submit is the confirmation.
       type: "button", action_id: CARD_ACTIONS.decline, text: plain("Decline"), style: "danger",
       value: encodeCardRef(ref),
-      confirm: {
-        title: plain("Decline this decision?"),
-        text: plain("It goes back to the person who sent it, with the drafted answers."),
-        confirm: plain("Decline"), deny: plain("Not yet"),
-      },
     });
   }
   answers.push({ type: "actions", elements: buttons });
@@ -563,7 +571,8 @@ export function drawWhy(card: Pick<DeskCard, "why">): Drawn {
 
 export function drawReceipt(receipt: Receipt): Drawn {
   const summary = escapeSlack(receipt.summary);
-  const next = receipt.next ? `Now with ${escapeSlack(receipt.next.display_name)}.` : undefined;
+  const who = nextNames(receipt);
+  const next = who ? `Now with ${escapeSlack(who)}.` : undefined;
   const lines = next ? [summary, next] : [summary];
   const fallbackText = lines.join("\n");
   return {

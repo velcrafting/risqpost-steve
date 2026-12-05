@@ -12,7 +12,7 @@ export type LoggedWrite = {
   actor: string;
   person: string;
   card: string;
-  /** Claims and releases (decision 75) carry no key, body or receipt. Drafts and suggestions (decision 82) carry no receipt; a draft's card is the card it made. */
+  /** Claims and releases (decision 75) carry no receipt, and since decision 83 an optional key and body. Drafts and suggestions (decision 82) carry no receipt; a draft's card is the card it made. */
   operation: "decisions" | "actions" | "claim" | "release" | "drafts" | "suggestions";
   key: string | null;
   body: unknown;

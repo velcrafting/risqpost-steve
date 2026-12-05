@@ -20,7 +20,7 @@ export async function startEdit(ctx: SlackInteractionContext, ref: CardRef, acti
     let claimed = false;
     if (card.allowed.includes("claim") || card.allowed.includes("release")) {
       try {
-        card = await desk.claimCard(actor, cardId);
+        card = await desk.claimCard(actor, cardId, { version, idempotencyKey: `edit:${cardId}:${version}:${action.user.id}` });
         claimed = true;
       } catch {
         // The form still opens; the desk checks the version when the wording is filed.

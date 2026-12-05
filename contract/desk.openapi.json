@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -482,7 +482,7 @@
             }
           },
           "422": {
-            "description": "`invalid_reason`: escalate needs a `reason_id` from the card's list. `invalid_request`: undo needs a `receipt_id` this person may still undo.",
+            "description": "`invalid_reason`: escalate, skip or decline needs a `reason_id` from the card's list for that action. `invalid_request`: hold needs a `note` when the card has `hold_note_required`; undo needs a `receipt_id` this person may still undo.",
             "content": {
               "application/json": {
                 "schema": {
@@ -498,7 +498,7 @@
       "post": {
         "operationId": "claimCard",
         "summary": "Start working on a card",
-        "description": "Claim the card for this person, or renew their claim. Claiming changes the card's version. A claim lapses at its `until`.",
+        "description": "Claim the card for this person, or renew their claim. Claiming changes the card's version. A claim lapses at its `until`. A `version` and an `Idempotency-Key` are optional; Steve sends both.",
         "parameters": [
           {
             "name": "cardId",
@@ -517,6 +517,17 @@
               "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
             },
             "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "Optional. The same key from the same person returns the first result and changes nothing, so a retry is safe."
           }
         ],
         "responses": {
@@ -557,6 +568,36 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            }
+          },
+          "409": {
+            "description": "`stale`: the card changed since `version`. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: the body is not JSON with an optional text `version`, the `Idempotency-Key` is not 8 to 200 characters, or the key was already used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimRequest"
               }
             }
           }
@@ -567,7 +608,7 @@
       "post": {
         "operationId": "releaseCard",
         "summary": "Stop working on a card",
-        "description": "Release this person's claim. A decision or action releases it too.",
+        "description": "Release this person's claim. A decision or action releases it too. A `version` and an `Idempotency-Key` are optional; Steve sends both.",
         "parameters": [
           {
             "name": "cardId",
@@ -586,6 +627,17 @@
               "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
             },
             "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "Optional. The same key from the same person returns the first result and changes nothing, so a retry is safe."
           }
         ],
         "responses": {
@@ -626,6 +678,36 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            }
+          },
+          "409": {
+            "description": "`stale`: the card changed since `version`. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: the body is not JSON with an optional text `version`, the `Idempotency-Key` is not 8 to 200 characters, or the key was already used for a different request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimRequest"
               }
             }
           }
@@ -1478,6 +1560,24 @@
               }
             }
           },
+          "skip_reasons": {
+            "type": "array",
+            "description": "Optional. The reasons a person may give for `skip`, shaped like `escalation_reasons`. When the card lists any, `skip` needs a `reason_id` from this list.",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "decline_reasons": {
+            "type": "array",
+            "description": "Optional. The reasons a person may give for `decline`, shaped like `escalation_reasons`. When the card lists any, `decline` needs a `reason_id` from this list.",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "hold_note_required": {
+            "type": "boolean",
+            "description": "Optional. True when `hold` needs a `note`: the person's own explanation. Absent or false: the note is optional."
+          },
           "history_note": {
             "type": [
               "string",
@@ -1608,11 +1708,16 @@
           },
           "reason_id": {
             "type": "string",
-            "description": "Required for `escalate` when the card lists reasons."
+            "description": "For `escalate`, `skip` and `decline`: a reason id from the card's `escalation_reasons`, `skip_reasons` or `decline_reasons`. Required when the card lists reasons for that action."
           },
           "receipt_id": {
             "type": "string",
             "description": "Required for `undo`: the receipt to undo. Only its actor may undo it, before its `undo_until`."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional. The person's own explanation, in their words. Required for `hold` when the card has `hold_note_required`. The desk may keep it with the card's history. A desk never writes it for the person. Steve sends at most 2,000 characters."
           }
         }
       },
@@ -1680,13 +1785,20 @@
             ],
             "description": "Who the card now waits on, if anyone."
           },
+          "recipients": {
+            "type": "array",
+            "description": "Optional. Everyone the card was sent to by this action, when it went to more than one person, such as an approval or escalation any of several people may take. `next` is still the first of them.",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
           "undo_until": {
             "type": [
               "string",
               "null"
             ],
             "format": "date-time",
-            "description": "Until when the person who acted may undo this with the `undo` action. Absent or null: it can't be undone."
+            "description": "Until when the person who acted may undo this with the `undo` action. Absent or null: it can't be undone, for example an escalation or a decline on a desk with no undo window for them. Steve offers Undo only while this is set and in the future."
           },
           "reply": {
             "anyOf": [
@@ -1987,6 +2099,33 @@
             "type": "string",
             "minLength": 1,
             "description": "The suggested wording."
+          }
+        }
+      },
+      "Reason": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false,
+        "description": "A reason a person picks for an action.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "ClaimRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Optional. The card version the person saw. A different version answers `409 stale`."
           }
         }
       }

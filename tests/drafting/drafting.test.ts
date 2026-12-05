@@ -66,7 +66,7 @@ test("a person who can't see a card can't suggest on it, and a held or finished 
   const hidden = await steve.deskWrite("/v1/cards/c-999/suggestions", reviewer, { version: "1", text: "Hello." });
   assert.equal(hidden.status, 404);
   const card = await (await steve.deskWrite("/v1/drafts", reviewer, { text: "On it.", reply_to: place })).json() as Card;
-  const held = await steve.deskWrite(`/v1/cards/${card.id}/actions`, reviewer, { version: card.version, action: "hold" });
+  const held = await steve.deskWrite(`/v1/cards/${card.id}/actions`, reviewer, { version: card.version, action: "hold", note: "Waiting on the customer." });
   assert.equal(held.status, 200);
   const latest = await steve.deskRead(`/v1/cards/${card.id}`, reviewer) as Card;
   const refused = await steve.deskWrite(`/v1/cards/${card.id}/suggestions`, reviewer, { version: latest.version, text: "Later." });
