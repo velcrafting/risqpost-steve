@@ -27,6 +27,7 @@ export function describeChange(card: Card, now = Date.now()): string {
     : card.state === "awaiting_approval" ? "waiting for a second approval"
     : card.state === "done" ? "done"
     : card.state === "held" ? "held"
+    : card.claimed_by && !card.allowed.includes("release") ? "waiting on someone else"
     : card.allowed.length ? "waiting for you" : "waiting on someone else";
   const lines = [
     `The desk changed card ${card.id} ("${card.title}"), now version ${card.version}. It is ${state}.`,
