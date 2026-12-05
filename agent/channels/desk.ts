@@ -64,7 +64,8 @@ async function forward(request: Request, base: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.text();
   try {
     return await hosted().handle(new Request(new URL(path + url.search, url), init));
-  } catch {
+  } catch (error) {
+    console.error("Hosted desk", { outcome: "failed", error: (error as Error)?.name, message: (error as Error)?.message });
     return Response.json(
       { code: "invalid_request", message: "The desk could not start. Ask the desk administrator to check its settings." },
       { status: 500 },

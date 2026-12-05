@@ -131,3 +131,9 @@ test("claims and undos survive a restart (decision 75)", async () => {
   const third = instance(store, clock);
   assert.equal(((await third.call("GET", "/v1/cards/c-101", reviewer)).body as Card).state, "waiting");
 });
+
+test("a weak ETag from a compressed read still matches a conditional save", async () => {
+  const { strongTag } = await import("../../standin/store.ts");
+  assert.equal(strongTag('W/"abc"'), '"abc"');
+  assert.equal(strongTag('"abc"'), '"abc"');
+});

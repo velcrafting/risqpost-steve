@@ -98,6 +98,8 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         return result;
       }
     }
+    console.warn("Stand-in log", { outcome: "save_conflict", writes: log?.writes.length ?? 0 });
+    tag = null; // The last attempt changed the desk but not the log: replay on the next request.
     throw new DeskError(503, { code: "invalid_request", message: "The desk was busy. Try again." });
   }
 

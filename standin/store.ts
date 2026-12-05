@@ -52,6 +52,9 @@ export function memoryStore(): LogStore & { saves: number } {
   };
 }
 
+/** An ETag as a conditional save compares it: without a weak marker. */
+export const strongTag = (etag: string) => etag.replace(/^W\//, "");
+
 /**
  * A private Vercel Blob. The deployment's own Blob credential comes from the
  * environment; the SDK loads on first use.
@@ -60,10 +63,12 @@ export function blobStore(pathname = "standin/desk-log.json"): LogStore {
   return {
     async load() {
       const { get } = await import("@vercel/blob");
-      const found = await get(pathname, { access: "private", useCache: false });
+      // Ask for the bytes as stored: a compressed response can carry a changed
+      // (weak) ETag that a conditional save never matches, and the desk stalls.
+      const found = await get(pathname, { access: "private", useCache: false, headers: { "accept-encoding": "identity" } });
       if (!found || !found.stream) return null;
       const text = await new Response(found.stream).text();
-      return { log: JSON.parse(text) as DeskLog, tag: found.blob.etag };
+      return { log: JSON.parse(text) as DeskLog, tag: strongTag(found.blob.etag) };
     },
     async save(log, tag) {
       const { put } = await import("@vercel/blob");
