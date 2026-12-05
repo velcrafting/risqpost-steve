@@ -10,9 +10,11 @@
  *   person who asked can approve what the model proposes.
  *
  * Credentials are portable: `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` come
- * from the environment. eve verifies Slack's signature on every request.
+ * from the environment. Another workspace's app adds its own token and signing
+ * secret (decision 81). Every request must carry a valid Slack signature.
  */
 import { defaultSlackAuth, slackChannel } from "eve/channels/slack";
+import { handleAssistantThread } from "../lib/assistant.ts";
 import { handleCardAction, handleDigestAction } from "../lib/card-actions.ts";
 import { handleSlashCommand } from "../lib/commands.ts";
 import { handleEditView } from "../lib/edit-form.ts";
@@ -24,9 +26,11 @@ import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
 import { handleRoomAction } from "../lib/rooms.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
+import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
 
 export default slackChannel({
   botName: "Steve",
+  credentials: { botToken: botTokenFor, webhookVerifier: verifySlackWorkspace },
   // Keep the wording prompt by the card and send write approvals by DM.
   approvalChannel: interaction => interaction.request.kind === "question" ? "ephemeral" : "direct-message",
   renderers: [feedbackRenderer],
@@ -40,9 +44,10 @@ export default slackChannel({
   onDirectMessage: (ctx, message) => ({ auth: defaultSlackAuth(message, ctx) }),
   onMessageEdited: (ctx, edit) =>
     isDirectMessage(edit.message.channelId) ? { auth: defaultSlackAuth(edit.message, ctx) } : null,
-  // The Home tab, and previews of card links (map P13).
+  // The Home tab, the assistant panel (decision 81), and previews of card links (map P13).
   async onEvent(ctx) {
     if (await handleHomeOpened(ctx)) return;
+    if (await handleAssistantThread(ctx)) return;
     await handleLinkShared(ctx);
   },
   // `/steve` and `/steve time`: answered through the response URL, with no model.

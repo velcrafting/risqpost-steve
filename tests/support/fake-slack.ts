@@ -21,6 +21,8 @@ export function createFakeSlack(
   reply: (method: string, body: SlackMessageCall) => { ok: boolean } = () => ({ ok: true }),
 ) {
   const calls: { method: string; body: SlackMessageCall }[] = [];
+  /** The bearer token on each call, in order. */
+  const tokens: string[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -34,7 +36,8 @@ export function createFakeSlack(
       ...(fields.attachments !== undefined && { attachments: JSON.parse(fields.attachments) }),
     };
     calls.push({ method, body });
+    tokens.push(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? fields.token ?? "");
     return Response.json(reply(method, body));
   };
-  return { calls, fetch };
+  return { calls, fetch, tokens };
 }

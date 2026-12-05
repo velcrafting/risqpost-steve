@@ -69,8 +69,11 @@ test("the subject-word check permits specific infrastructure terms and catches m
 test("the Slack manifest grants exactly the intended access and enables direct messages", () => {
   assert.deepEqual(manifest.oauth_config.scopes, {
     bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write", "pins:write", "reactions:write", "bookmarks:write",
-      "canvases:write", "links:read", "links:write", "groups:read", "groups:write"],
+      "canvases:write", "links:read", "links:write", "groups:read", "groups:write", "assistant:write"],
   });
+  // Decision 81: the assistant panel. Its prompts come from the desk when a thread starts, so none are fixed here.
+  assert.deepEqual(manifest.features.assistant_view.suggested_prompts, []);
+  assert.ok(manifest.features.assistant_view.assistant_description.length <= 200);
   // Decision 80: rooms are private channels Steve creates, names and fills; `groups:history` stays held.
   // Map P12 and P13 (decisions 60, 72 and 73): a decision-log canvas and card-link previews.
   // Map P11 (decisions 60 and 69): write-only reactions, pins and bookmarks; their read scopes stay held.

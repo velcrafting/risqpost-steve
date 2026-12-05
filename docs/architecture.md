@@ -76,6 +76,10 @@ eve has no hook for a custom modal's submission: `view_submission` reaches only 
 
 The desk's optional `listRooms` names rooms, their members and managers, and the cards routed to each. `agent/lib/rooms.ts` creates a room as a private channel only when a manager clicks **Set up rooms** under `/steve rooms`, and finds it again by name. A card goes into a room whole only if `getCard` succeeds for every person in the channel; otherwise the room gets a locked line. Room cards have no Approve: **Open in my DM** and **Why it matters** act for the person who clicks. Room messages are trail places, so they redraw on `card.changed` with the check run again. The digest run and each change put newly routed cards in; report rooms get the desk's counts.
 
+### The assistant panel and more workspaces (decision 81)
+
+`agent/lib/assistant.ts` answers `assistant_thread_started` with the person's count from `listWaiting` and four suggested prompts; no model runs until the person sends one. `agent/lib/workspaces.ts` picks the bot token by team (`SLACK_BOT_TOKEN_<team>`, else `SLACK_BOT_TOKEN`) and accepts a Slack signature from any configured app's signing secret, so a second workspace runs its own app against the same deployment.
+
 ## Where things live
 
 | Path | What it is | Who writes it |

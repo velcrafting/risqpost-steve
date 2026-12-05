@@ -18,6 +18,7 @@ export async function startSteve(t: TestContext, {
   actors = { "slack:TTEST:UREVIEW": "p-reviewer", "slack:TTEST:ULEGAL": "p-legal" } as Record<string, string>,
   now = Date.parse("2026-12-02T14:02:00Z"),
   publicUrl = undefined as string | undefined,
+  env = {} as Record<string, string>,
   reply = (method: string, body: SlackMessageCall): Record<string, unknown> =>
     method === "conversations.open" ? { ok: true, channel: { id: "D" + body.users } } : { ok: true, ts: "1796220200.000001" },
 } = {}) {
@@ -26,7 +27,7 @@ export async function startSteve(t: TestContext, {
   t.after(() => { process.env = originalEnv; });
   process.env = {
     SLACK_SIGNING_SECRET: signingSecret, SLACK_BOT_TOKEN: "slack-test-credential",
-    DESK_URL: deskOrigin, DESK_TOKEN: deskCredential,
+    DESK_URL: deskOrigin, DESK_TOKEN: deskCredential, ...env,
   };
   const responses: { url: string; body: Record<string, unknown> }[] = [];
   const fake = createFakeSlack((method, body) => reply(method, body) as { ok: boolean });
@@ -69,8 +70,8 @@ export async function startSteve(t: TestContext, {
   }
 
   /** A signed Events API callback. */
-  function event(event: Record<string, unknown>) {
-    const body = JSON.stringify({ type: "event_callback", event_id: "E" + Math.random(), team_id: "TTEST", event });
+  function event(event: Record<string, unknown>, team = "TTEST") {
+    const body = JSON.stringify({ type: "event_callback", event_id: "E" + Math.random(), team_id: team, event });
     return deliver(signed(body, "application/json"));
   }
 
@@ -94,12 +95,12 @@ export async function startSteve(t: TestContext, {
     }));
   }
 
-  return { calls: fake.calls, turns, responses, deliver, event, command, standin, deskWrite };
+  return { calls: fake.calls, tokens: fake.tokens, turns, responses, deliver, event, command, standin, deskWrite };
 }
 
-export function signed(body: string, contentType: string) {
+export function signed(body: string, contentType: string, secret = signingSecret) {
   const timestamp = Math.floor(Date.now() / 1000);
-  const digest = createHmac("sha256", signingSecret).update(`v0:${timestamp}:${body}`).digest("hex");
+  const digest = createHmac("sha256", secret).update(`v0:${timestamp}:${body}`).digest("hex");
   return new Request("https://agent.invalid/eve/v1/slack", {
     method: "POST", body,
     headers: {
