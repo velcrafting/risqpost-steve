@@ -385,6 +385,7 @@ test("decision 75: a claim says who is working on the card, and More offers clai
     ...card, allowed: ["decide", "release"], claimed_by: { person: { id: "p-q", display_name: "Reviewer Q" }, until },
   }, now);
   assert.ok(cardLines(mine).some(line => line.startsWith("✋ You're working on this until <!date^")));
+  assert.equal(cardLines(mine)[0], "🔴 *Urgent* · Waiting for you · ✋ You're on it");
   assert.ok(cardControls(mine).some(control => control.action_id === CARD_ACTIONS.more + ".release"));
 
   const theirs = drawCard({

@@ -448,8 +448,10 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
   const waitingOn = card.held_reason?.trim() ? `⏸️ On hold: ${escapeSlack(cut(card.held_reason.trim(), 200))}`
     : !card.allowed.length ? (card.claimed_by ? "Someone else is working on this" : "Waiting on someone else")
     : card.state === "awaiting_approval" ? "Waiting for your approval" : "Waiting for you";
+  // A long embed folds behind "Show more", so the person's own claim also shows up here.
+  const mine = card.claimed_by && card.allowed.includes("release") ? " · ✋ You're on it" : "";
   return {
-    blocks: [context(`${card.priority === "urgent" ? "🔴 *Urgent* · " : ""}${waitingOn}`)],
+    blocks: [context(`${card.priority === "urgent" ? "🔴 *Urgent* · " : ""}${waitingOn}${mine}`)],
     attachments: [{ color, blocks: embed }, { color, blocks: answers }],
     fallbackText: `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`,
   };
