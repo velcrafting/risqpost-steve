@@ -11,8 +11,9 @@ const generator = fileURLToPath(new URL("../../scripts/generate-types.mjs", impo
 // listReceipts and resolveLink: added with the owner's approval for map P12 and P13 (decisions 72 and 73).
 // claimCard and releaseCard: added with the owner's approval for decision 75.
 // listRooms: service-level, added with the owner's approval for decision 80.
+// proposeDraft and suggestEdit: added with the owner's approval for decision 82.
 const perPerson = ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity", "listReceipts", "resolveLink",
-  "claimCard", "releaseCard"];
+  "claimCard", "releaseCard", "proposeDraft", "suggestEdit"];
 const methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 const operations = Object.values(contract.paths).flatMap((path) =>
   methods.filter((method) => Object.hasOwn(path, method)).map((method) => ({
@@ -24,7 +25,7 @@ const operations = Object.values(contract.paths).flatMap((path) =>
 
 const serviceLevel = ["listDigests", "listRooms"];
 
-test("the OpenAPI 3.1 desk contract defines exactly the twelve named operations", () => {
+test("the OpenAPI 3.1 desk contract defines exactly the fourteen named operations", () => {
   assert.match(contract.openapi, /^3\.1\.\d+$/);
   assert.match(contract.info?.title, /\S/);
   assert.match(contract.info?.version, /\S/);
@@ -74,11 +75,11 @@ test("the desk requires the actor on per-person operations and idempotency on wr
   }
 });
 
-test("the conversation connection allows exactly the six per-person operations", () => {
+test("the conversation connection allows exactly the eight per-person operations", () => {
   const source = readFileSync(new URL("../../agent/connections/desk.ts", import.meta.url), "utf8");
   const allow = source.match(/\boperations:\s*\{\s*allow:\s*(\[[^\]]*\])/);
   assert.ok(allow, "Expected a literal operations.allow list");
-  // The model keeps its six; the log, link previews and claims run without a model.
+  // The model keeps its eight (decision 82 adds drafts and suggestions); the log, link previews and claims run without a model.
   const commandOnly = ["listReceipts", "resolveLink", "claimCard", "releaseCard"];
   assert.deepEqual(JSON.parse(allow[1]).sort(), perPerson.filter(id => !commandOnly.includes(id)).sort());
 });

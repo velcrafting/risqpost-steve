@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -911,6 +911,208 @@
           }
         }
       }
+    },
+    "/v1/drafts": {
+      "post": {
+        "operationId": "proposeDraft",
+        "summary": "Propose a drafted reply to a chat thread",
+        "description": "Optional: a desk without it answers 404. The person proposes wording that answers a chat thread. The desk runs its checks, then files a new card for whoever must decide, with `reply_to` set. Voice, checks, routing and approval are the desk's. Nothing is sent until a decision finishes the card.",
+        "parameters": [
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "The same key with the same body returns the first result and records nothing new."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new card, as this person may see it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: this desk takes no drafts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`checks_failed`: the text failed a check. `checks` lists each result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{cardId}/suggestions": {
+      "post": {
+        "operationId": "suggestEdit",
+        "summary": "Suggest wording for a card",
+        "description": "Optional: a desk without it answers 404. Anyone who may see the card can suggest wording. The desk runs its checks and adds the wording to `choices` with `suggested_by`; it decides nothing. The deciders still pick.",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "The same key with the same body returns the first result and records nothing new."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The card with the suggestion added.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such card, or this person may not see it. The two cases are not told apart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`stale`: the card changed since `version`. Read it again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`checks_failed`: the text failed a check. `checks` lists each result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1225,6 +1427,17 @@
                 },
                 "text": {
                   "type": "string"
+                },
+                "suggested_by": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Person"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Optional. Who suggested this wording with `suggestEdit`. Absent or null: the desk drafted it."
                 }
               }
             }
@@ -1290,6 +1503,17 @@
               }
             ],
             "description": "Who is working on the card now, if anyone."
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional. The chat thread this card answers. Once a decision finishes the card, the receipt's `reply` says what Steve sends there."
           }
         }
       },
@@ -1463,6 +1687,35 @@
             ],
             "format": "date-time",
             "description": "Until when the person who acted may undo this with the `undo` action. Absent or null: it can't be undone."
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "channel",
+                  "thread_ts",
+                  "text"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "thread_ts": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The approved wording, exactly as Steve sends it."
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional. Set only when this receipt finishes a card that has `reply_to`: the approved wording and where it goes. Steve sends it there once, naming the person who approved it."
           }
         }
       },
@@ -1647,6 +1900,93 @@
                 "minimum": 0
               }
             }
+          }
+        }
+      },
+      "ChatPlace": {
+        "type": "object",
+        "required": [
+          "channel",
+          "thread_ts"
+        ],
+        "additionalProperties": false,
+        "description": "A thread in chat, as the chat platform names it: for Slack, the channel id and the thread's root message ts.",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": "string"
+          }
+        }
+      },
+      "ConversationMessage": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false,
+        "description": "One message from the chat thread, as Steve read it for the person.",
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chat platform's id for who wrote it, or null."
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DraftRequest": {
+        "type": "object",
+        "required": [
+          "text",
+          "reply_to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The proposed reply, as the person wants it sent."
+          },
+          "reply_to": {
+            "$ref": "#/components/schemas/ChatPlace"
+          },
+          "conversation": {
+            "type": "array",
+            "description": "The thread so far, oldest first, so the desk can judge the reply in context. Only what the person can read; Steve sends at most 50 messages.",
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessage"
+            }
+          }
+        }
+      },
+      "SuggestionRequest": {
+        "type": "object",
+        "required": [
+          "version",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The suggested wording."
           }
         }
       }

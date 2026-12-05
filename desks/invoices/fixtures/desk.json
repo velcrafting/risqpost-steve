@@ -9,6 +9,12 @@
     { "id": "room-urgent", "name": "steve-urgent-payables", "purpose": "Urgent or escalated bills, as they happen.", "kind": "escalations", "people": ["p-clerk", "p-finance"], "managers": ["p-finance"] },
     { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
   ],
+  "drafts": {
+    "group": "g-large",
+    "title": "A drafted reply to a chat thread",
+    "why": "Someone drafted this reply in a room. It goes out in that thread only after a decision.",
+    "due_in_minutes": 60
+  },
   "people": [
     { "id": "p-buyer", "display_name": "Tav Vellan", "role": "buyer" },
     { "id": "p-clerk", "display_name": "Sela Mordren", "role": "finance clerk" },

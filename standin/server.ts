@@ -54,6 +54,8 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       replayId = write.receipt;
       try {
         if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card);
+        else if (write.operation === "drafts") fresh.proposeDraft(write.actor, person, write.key, write.body);
+        else if (write.operation === "suggestions") fresh.suggestEdit(write.actor, person, write.card, write.key, write.body);
         else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
       } catch {
         // The fixture changed since this write; skip it.
@@ -170,7 +172,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       if (request.method === "GET" && path === "/v1/links") {
         return Response.json(desk.resolveLink(person, query.get("url")));
       }
-      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release))?$/.exec(path);
+      if (request.method === "POST" && path === "/v1/drafts") {
+        const body: unknown = await request.json().catch(() => undefined);
+        const key = request.headers.get("idempotency-key");
+        const at = now();
+        const made = await record(
+          (next, made) => { next.writes.push({ at, actor, person: person.id, card: made.id, operation: "drafts", key, body }); },
+          () => desk.proposeDraft(actor, person, key, body),
+        );
+        announce(made.id, context);
+        return Response.json(made, { status: 201 });
+      }
+      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release|suggestions))?$/.exec(path);
       if (card) {
         const id = decodeURIComponent(card[1]);
         const operation = card[2];
@@ -187,6 +200,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
           );
           if (card.version !== before) announce(id, context);
           return Response.json(card);
+        }
+        if (request.method === "POST" && operation === "suggestions") {
+          const body: unknown = await request.json().catch(() => undefined);
+          const key = request.headers.get("idempotency-key");
+          const at = now();
+          const before = desk.cardVersion(id);
+          const suggested = await record(
+            (next) => { next.writes.push({ at, actor, person: person.id, card: id, operation: "suggestions", key, body }); },
+            () => desk.suggestEdit(actor, person, id, key, body),
+          );
+          if (suggested.version !== before) announce(id, context);
+          return Response.json(suggested);
         }
         if (request.method === "POST" && (operation === "checks" || operation === "decisions" || operation === "actions")) {
           const body: unknown = await request.json().catch(() => undefined);

@@ -50,6 +50,7 @@ export type Card = {
     "id": string;
     "label"?: string | null;
     "text": string;
+    "suggested_by"?: Person | null;
   }>;
   "allowed": Array<"decide" | "edit" | "hold" | "skip" | "escalate" | "claim" | "release" | "decline">;
   "escalation_reasons": Array<{
@@ -59,6 +60,7 @@ export type Card = {
   "history_note"?: string | null;
   "link"?: string | null;
   "claimed_by"?: Claim | null;
+  "reply_to"?: ChatPlace | null;
 };
 
 export type CheckResult = {
@@ -97,6 +99,11 @@ export type Receipt = {
   "summary": string;
   "next"?: Person | null;
   "undo_until"?: string | null;
+  "reply"?: {
+    "channel": string;
+    "thread_ts": string;
+    "text": string;
+  } | null;
 };
 
 export type Problem = {
@@ -133,6 +140,28 @@ export type Room = {
     "held": number;
     "done": number;
   };
+};
+
+export type ChatPlace = {
+  "channel": string;
+  "thread_ts": string;
+};
+
+export type ConversationMessage = {
+  "author"?: string | null;
+  "text": string;
+  "at"?: string | null;
+};
+
+export type DraftRequest = {
+  "text": string;
+  "reply_to": ChatPlace;
+  "conversation"?: Array<ConversationMessage>;
+};
+
+export type SuggestionRequest = {
+  "version": string;
+  "text": string;
 };
 
 export type ProblemCode = Problem["code"];

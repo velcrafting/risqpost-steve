@@ -80,6 +80,10 @@ The desk's optional `listRooms` names rooms, their members and managers, and the
 
 `agent/lib/assistant.ts` answers `app_home_opened` for the Messages tab (and the older `assistant_thread_started`) with the person's count from `listWaiting` and four suggested prompts; no model runs until the person sends one. `agent/lib/workspaces.ts` picks the bot token by team (`SLACK_BOT_TOKEN_<team>`, else `SLACK_BOT_TOKEN`) and accepts a Slack signature from any configured app's signing secret, so a second workspace runs its own app against the same deployment.
 
+### Drafting from the open conversation (decision 82)
+
+A direct message from the agent panel names the conversation the person has open. `agent/lib/viewed-context.ts` checks the ids and gives the turn guidance. The `read_conversation` tool (`agent/tools/`) reads that private channel or thread for the person, after checking they belong to it (`groups:history`). The model files the agreed wording with the desk's `proposeDraft`, or adds wording to an existing card with `suggestEdit`; both need the person's approval. The desk checks and routes the draft. When a decision finishes a card with `reply_to`, the receipt's `reply` tells Steve what to send in that thread, and `finishSettle` sends it once, naming the approver.
+
 ## Where things live
 
 | Path | What it is | Who writes it |

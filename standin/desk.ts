@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  AllowedAction, Card, CardState, CardSummary, CheckResult, Digest, Person, Problem, Receipt, Room,
+  AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -28,9 +28,13 @@ type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind"> & {
   cards?: string[];
 };
 
+/** Decision 82: where a drafted reply to a chat thread goes, if this desk takes drafts. */
+type FixtureDrafts = { group: string; title: string; why: string; due_in_minutes: number };
+
 export type Fixture = {
   desk: { id: string; label: string; group_word: string };
   rooms?: FixtureRoom[];
+  drafts?: FixtureDrafts;
   people: FixturePerson[];
   checks: Check[];
   groups: Group[];
@@ -64,6 +68,8 @@ type DeskCard = {
   drafted: Card["choices"];
   /** The card before each write, by receipt id, so the write can be undone. */
   before: Map<string, Snapshot>;
+  /** Decision 82: the chat thread this card answers. */
+  replyTo: ChatPlace | null;
 };
 
 type Snapshot = Pick<DeskCard, "state" | "waitingOn" | "escalated" | "historyNote" | "choices" | "sentBy">;
@@ -176,8 +182,11 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       sentBy: null,
       drafted: card.choices.map(({ id, label, text }) => ({ id, label, text })),
       before: new Map(),
+      replyTo: null,
     }];
   }));
+  /** Decision 82: cards made from drafts, and suggestions, by request key. */
+  const proposals = new Map<string, { actor: string; personId: string; signature: string; cardId: string }>();
   const writes = new Map<string, { actor: string; personId: string; signature: string; receipt: Receipt }>();
 
   function visibleCard(person: FixturePerson, id: string) {
@@ -414,6 +423,11 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       next: next ? personView(next) : null,
       undo_until: new Date(now() + UNDO_MINUTES * 60_000).toISOString(),
     };
+    // Decision 82: a finished card that answers a chat thread says what to send there.
+    if (action === "decide" && outcome === "done" && card.replyTo) {
+      const chosen = typeof body.text === "string" ? body.text : choices.find(({ id }) => id === body.choice_id)?.text ?? choices[0]?.text;
+      if (chosen) receipt.reply = { ...card.replyTo, text: chosen };
+    }
     card.summary.version = String(Number(card.summary.version) + 1);
     card.waitingOn = next?.id ?? null;
     card.escalated = action === "escalate";
@@ -477,6 +491,115 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     return getCard(person, id);
   }
 
+  /** A request key used once: the same caller and body get the first result again. */
+  function proposal(key: string | null, actor: string, person: FixturePerson, signature: string) {
+    if (key === null || key.length < 8 || key.length > 200) {
+      throw invalidRequest("Send an Idempotency-Key between 8 and 200 characters.");
+    }
+    const replay = proposals.get(key) ?? (writes.has(key) ? { actor: "", personId: "", signature: "", cardId: "" } : undefined);
+    if (!replay) return undefined;
+    if (replay.actor === actor && replay.personId === person.id && replay.signature === signature) return replay.cardId;
+    throw invalidRequest("This request key has already been used. Use a new key.");
+  }
+
+  function checked(group: Group, text: string) {
+    const result = runChecks(group, text);
+    if (!result.ok) {
+      throw new DeskError(422, {
+        code: "checks_failed",
+        message: "Revise the wording and try again. See the check results for details.",
+        checks: result.checks,
+      });
+    }
+  }
+
+  const place = (value: unknown): ChatPlace => {
+    const { channel, thread_ts: threadTs } = objectBody(value, ["channel", "thread_ts"]);
+    if (typeof channel !== "string" || !/^[A-Z0-9]+$/.test(channel) || typeof threadTs !== "string" || !/^\d+\.\d+$/.test(threadTs)) {
+      throw invalidRequest("Send the chat thread as a channel id and the thread's root message ts.");
+    }
+    return { channel, thread_ts: threadTs };
+  };
+
+  /**
+   * Decision 82: a person proposes a reply to a chat thread. The desk checks it and
+   * files a card: the proposer decides it if they may decide drafts, else the first decider.
+   */
+  function proposeDraft(actor: string, person: FixturePerson, key: string | null, value: unknown): Card {
+    const drafts = fixture.drafts;
+    if (!drafts) throw new DeskError(404, { code: "not_found", message: "This desk takes no drafts." });
+    const body = objectBody(value, ["text", "reply_to", "conversation"]);
+    if (typeof body.text !== "string" || !body.text.trim()) throw invalidRequest("Write the reply to propose.");
+    const replyTo = place(body.reply_to);
+    const conversation = body.conversation === undefined ? [] : body.conversation;
+    if (!Array.isArray(conversation) || conversation.length > 50 ||
+        conversation.some((message) => !message || typeof message !== "object" || typeof (message as { text?: unknown }).text !== "string")) {
+      throw invalidRequest("Send the conversation as up to 50 messages, each with its text.");
+    }
+    const signature = JSON.stringify(["drafts", body.text, replyTo]);
+    const known = proposal(key, actor, person, signature);
+    if (known) return getCard(person, known);
+    const group = groups.get(drafts.group);
+    if (!group) throw new Error("The fixture's drafts refer to a missing group.");
+    checked(group, body.text);
+    const last = conversation.at(-1) as { author?: unknown; text: string; at?: unknown } | undefined;
+    const id = `d-${[...cards.keys()].filter((cardId) => cardId.startsWith("d-")).length + 1}`;
+    const at = now();
+    const choice = { id: "draft", label: `Drafted by ${person.display_name}`, text: body.text };
+    cards.set(id, {
+      summary: {
+        id, title: drafts.title, group: group.label, priority: "normal", version: "1",
+        due_at: new Date(at + drafts.due_in_minutes * 60_000).toISOString(),
+      },
+      group,
+      state: "waiting",
+      item: {
+        text: last?.text.trim() ? last.text : "A chat thread",
+        author: typeof last?.author === "string" ? last.author : null,
+        at: typeof last?.at === "string" ? last.at : null,
+      },
+      why: drafts.why,
+      choices: [choice],
+      waitingOn: group.deciders.includes(person.id) ? person.id : group.deciders[0],
+      escalated: false,
+      historyNote: `${person.display_name} drafted this reply.`,
+      receipts: [],
+      heldReason: null,
+      claim: null,
+      sentBy: null,
+      drafted: [choice],
+      before: new Map(),
+      replyTo,
+    });
+    proposals.set(key!, { actor, personId: person.id, signature, cardId: id });
+    return getCard(person, id);
+  }
+
+  /** Decision 82: anyone who may see a waiting card suggests wording; the deciders still pick. */
+  function suggestEdit(actor: string, person: FixturePerson, id: string, key: string | null, value: unknown): Card {
+    const card = visibleCard(person, id);
+    const body = objectBody(value, ["version", "text"]);
+    if (typeof body.version !== "string" || typeof body.text !== "string" || !body.text.trim()) {
+      throw invalidRequest("Send the card version and the wording to suggest.");
+    }
+    const signature = JSON.stringify(["suggestions", id, body.version, body.text]);
+    if (proposal(key, actor, person, signature)) return getCard(person, id);
+    if (body.version !== card.summary.version) {
+      throw new DeskError(409, { code: "stale", message: "This card changed. Open it again and retry." });
+    }
+    if (card.heldReason || !isWaiting(card)) {
+      throw new DeskError(403, { code: "refused", message: "This card takes no suggestions now." });
+    }
+    checked(card.group, body.text);
+    const number = card.choices.filter(({ id: choiceId }) => choiceId.startsWith("s-")).length + 1;
+    card.choices = [...card.choices, {
+      id: `s-${number}`, label: `Suggested by ${person.display_name}`, text: body.text, suggested_by: personView(person),
+    }];
+    card.summary.version = String(Number(card.summary.version) + 1);
+    proposals.set(key!, { actor, personId: person.id, signature, cardId: id });
+    return getCard(person, id);
+  }
+
   function getCard(person: FixturePerson, id: string): Card {
     const card = visibleCard(person, id);
     const at = now();
@@ -491,6 +614,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       allowed: allowed(card, person, at),
       escalation_reasons: card.group.escalation_reasons.map(({ id, label }) => ({ id, label })),
       history_note: card.historyNote,
+      ...(card.replyTo && { reply_to: card.replyTo }),
       ...(cardLink(id) && { link: cardLink(id) }),
       ...(claimedBy && card.claim && {
         claimed_by: { person: personView(claimedBy), until: new Date(card.claim.until).toISOString() },
@@ -554,6 +678,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       return runChecks(card.group, text);
     },
     write,
+    proposeDraft,
+    suggestEdit,
     listActivity(person: FixturePerson, id: string) {
       return visibleCard(person, id).receipts;
     },

@@ -13,16 +13,16 @@ import spec from "../../contract/desk.openapi.json" with { type: "json" };
 import { ACTOR_HEADER, actorFromPrincipal } from "../lib/actor.ts";
 import { deskToken, deskUrl } from "../lib/config.ts";
 
-const WRITES = new Set(["desk__decideCard", "desk__actOnCard"]);
+const WRITES = new Set(["desk__decideCard", "desk__actOnCard", "desk__proposeDraft", "desk__suggestEdit"]);
 
 export default defineOpenAPIConnection({
   spec,
   baseUrl: deskUrl(),
   description:
-    "The desk: the source of decisions. Read what waits for the person, show a card, check an edit, record a decision, and show what happened.",
+    "The desk: the source of decisions. Read what waits for the person, show a card, check an edit, record a decision, show what happened, propose a drafted reply to a chat thread, and suggest wording for a card.",
   // `listDigests` and `listRooms` are service-level. Only the button lane and schedules call them.
   operations: {
-    allow: ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity"],
+    allow: ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity", "proposeDraft", "suggestEdit"],
   },
   auth: {
     principalType: "app",

@@ -10,6 +10,12 @@
     { "id": "room-escalations", "name": "steve-escalations", "purpose": "High priority: every urgent or escalated card, as it happens.", "kind": "escalations", "people": ["p-lead", "p-approver", "p-legal"], "managers": ["p-lead", "p-owner"] },
     { "id": "room-report", "name": "steve-report", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-lead", "p-owner"], "managers": ["p-lead", "p-owner"] }
   ],
+  "drafts": {
+    "group": "g-brand",
+    "title": "A drafted reply to a chat thread",
+    "why": "Someone drafted this reply in a room. It goes out in that thread only after a decision.",
+    "due_in_minutes": 60
+  },
   "people": [
     {
       "id": "p-reviewer",

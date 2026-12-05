@@ -68,11 +68,12 @@ test("the desk tool hides and replaces caller and idempotency inputs", async t =
   assert.equal(result.body.actor.id, "p-reviewer");
 });
 
-test("only the two per-person desk writes require approval", async () => {
+test("only the four per-person desk writes require approval", async () => {
   const { default: connection } = await import("../../agent/connections/desk.ts");
   const expected = {
     listWaiting: "not-applicable", getCard: "not-applicable", checkEdit: "not-applicable",
     decideCard: "user-approval", actOnCard: "user-approval", listActivity: "not-applicable",
+    proposeDraft: "user-approval", suggestEdit: "user-approval",
   };
   assert.deepEqual(connection.operations.allow.toSorted(), Object.keys(expected).toSorted());
   for (const [operation, policy] of Object.entries(expected)) {

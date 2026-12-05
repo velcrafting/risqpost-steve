@@ -95,7 +95,15 @@ export async function startSteve(t: TestContext, {
     }));
   }
 
-  return { calls: fake.calls, tokens: fake.tokens, turns, responses, deliver, event, command, standin, deskWrite };
+  /** A read straight from the desk, as a person. */
+  async function deskRead(path: string, actor: string): Promise<unknown> {
+    const response = await standin.handle(new Request(deskOrigin + path, {
+      headers: { Authorization: `Bearer ${deskCredential}`, "X-Desk-Actor": actor },
+    }));
+    return response.json();
+  }
+
+  return { calls: fake.calls, tokens: fake.tokens, turns, responses, deliver, event, command, standin, deskWrite, deskRead };
 }
 
 export function signed(body: string, contentType: string, secret = signingSecret) {

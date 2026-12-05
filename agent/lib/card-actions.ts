@@ -425,7 +425,40 @@ export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, 
   if (refresh === "failed" || !sent) {
     await sendPrivately(slack, userId, drawRefusal("The desk recorded your action. Steve could not finish updating Slack."));
   }
+  await sendApprovedReply(slack, userId, receipt);
   await tickClearedDigest(slack, actor, digestTs);
+}
+
+/**
+ * Decision 82: a decision that finishes a card answering a chat thread carries
+ * `receipt.reply`. Steve sends that wording in the thread, naming who approved it.
+ * Only the desk's receipt says what goes out; Steve never sends a draft by itself.
+ */
+export async function sendApprovedReply(slack: SlackHandle, userId: string, receipt: Receipt) {
+  const reply = receipt.reply;
+  if (!reply || !/^[CG][A-Z0-9]+$/.test(reply.channel) || !/^\d+\.\d+$/.test(reply.thread_ts) || !reply.text) return false;
+  try {
+    // shortcut: a replay can repeat the reply, deduplicate when delivery gains an idempotency key.
+    const sent = await slack.request("chat.postMessage", {
+      channel: reply.channel, thread_ts: reply.thread_ts, text: reply.text, unfurl_links: false,
+      blocks: [
+        { type: "section", text: { type: "mrkdwn", text: reply.text } },
+        { type: "context", elements: [{ type: "mrkdwn", text: `Approved by <@${userId}> on the desk` }] },
+      ],
+    });
+    if (sent.ok) {
+      console.info("Approved reply", { outcome: "sent" });
+      return true;
+    }
+  } catch {
+    // Log only the outcome.
+  }
+  console.warn("Approved reply", { outcome: "failed" });
+  await slack.request("chat.postEphemeral", {
+    channel: slack.channelId, user: userId,
+    text: `The desk approved the reply. Steve couldn't send it in <#${reply.channel}>; invite Steve there and send it yourself.`,
+  }).catch(() => undefined);
+  return false;
 }
 
 /**

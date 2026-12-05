@@ -26,6 +26,7 @@ import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
 import { handleRoomAction } from "../lib/rooms.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
+import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
 
 export default slackChannel({
@@ -41,7 +42,11 @@ export default slackChannel({
     return answerSharedMention(ctx, message);
   },
   // With `onEvent` defined, eve sends DMs and edits there unless these hooks claim them first.
-  onDirectMessage: (ctx, message) => ({ auth: defaultSlackAuth(message, ctx) }),
+  // A DM from the agent panel names the conversation the person has open (decision 82).
+  onDirectMessage(ctx, message) {
+    const guidance = viewedGuidance(viewedFrom(message.raw));
+    return { auth: defaultSlackAuth(message, ctx), ...(guidance && { guidance }) };
+  },
   onMessageEdited: (ctx, edit) =>
     isDirectMessage(edit.message.channelId) ? { auth: defaultSlackAuth(edit.message, ctx) } : null,
   // The Home tab, the assistant panel (decision 81), and previews of card links (map P13).

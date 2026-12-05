@@ -13,6 +13,7 @@ test("both desks use the same fixture fields", () => {
   const shapes = (entries: object[]) => new Set(entries.map(entry => shape(entry).join(",")));
   assert.deepEqual(shape(invoices), shape(risqpost));
   assert.deepEqual(shape(invoices.desk), shape(risqpost.desk));
+  assert.deepEqual(shape(invoices.drafts), shape(risqpost.drafts));
   for (const field of ["people", "groups", "checks", "cards", "rooms"] as const) {
     assert.deepEqual(shapes(invoices[field]), shapes(risqpost[field]), field);
   }

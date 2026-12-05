@@ -169,6 +169,16 @@ as `SLACK_BOT_TOKEN_<sandbox team id>` to the deployment, then redeploy. Map a
 sandbox person to a desk person, open Steve from the top bar and check the
 title and the four prompts at the top of his Messages tab.
 
+### Drafting from an open conversation (decision 82)
+
+Add the bot scope `groups:history` and the bot event `app_context_changed`,
+then reinstall. Invite Steve to a private channel and write a customer-style
+message there. With that message's thread open, open Steve's panel and ask
+"Draft a reply to this thread". Steve reads it, shows a draft, and after you
+agree and approve the proposal, files it on the desk. Approve the card (and its
+second approval) with the buttons: the approved wording appears in the thread,
+with a line naming who approved it.
+
 ## risqpost desk
 
 1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with
