@@ -71,9 +71,11 @@ test("the Slack manifest grants exactly the intended access and enables direct m
     bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write", "pins:write", "reactions:write", "bookmarks:write",
       "canvases:write", "links:read", "links:write", "groups:read", "groups:write", "assistant:write"],
   });
-  // Decision 81: the assistant panel. Its prompts come from the desk when a thread starts, so none are fixed here.
-  assert.deepEqual(manifest.features.assistant_view.suggested_prompts, []);
-  assert.ok(manifest.features.assistant_view.assistant_description.length <= 200);
+  // Decision 81: Slack's agent messaging. Prompts come from the desk when the Messages tab opens; a fixed
+  // list would make Slack refuse them (`static_prompts_configured`), so none is set here.
+  assert.equal(manifest.features.assistant_view, undefined);
+  assert.equal(manifest.features.agent_view.suggested_prompts, undefined);
+  assert.ok(manifest.features.agent_view.agent_description.length <= 300);
   // Decision 80: rooms are private channels Steve creates, names and fills; `groups:history` stays held.
   // Map P12 and P13 (decisions 60, 72 and 73): a decision-log canvas and card-link previews.
   // Map P11 (decisions 60 and 69): write-only reactions, pins and bookmarks; their read scopes stay held.

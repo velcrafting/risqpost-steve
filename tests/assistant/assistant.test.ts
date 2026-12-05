@@ -27,6 +27,20 @@ test("opening the panel titles it with the person's queue and offers four prompt
   assert.deepEqual(JSON.parse(String(call.body.prompts)), ASSISTANT_PROMPTS);
 });
 
+test("opening Steve's Messages tab as an agent sets the prompts at its top, with no thread", async t => {
+  const steve = await startSteve(t);
+  await steve.event({ type: "app_home_opened", user: "UREVIEW", channel: "DUREVIEW", tab: "messages" });
+  const [call] = prompts(steve.calls);
+  assert.equal(call.body.channel_id, "DUREVIEW");
+  assert.equal(call.body.thread_ts, undefined);
+  assert.equal(call.body.title, "3 waiting for you, 1 urgent");
+  assert.equal(steve.calls.some(({ method }) => method === "views.publish"), false);
+  // The Home tab still publishes the Home view, and suggests nothing.
+  await steve.event({ type: "app_home_opened", user: "UREVIEW", channel: "DUREVIEW", tab: "home" });
+  assert.equal(prompts(steve.calls).length, 1);
+  assert.equal(steve.calls.filter(({ method }) => method === "views.publish").length, 1);
+});
+
 test("a person the desk doesn't know still gets the prompts, and no card count", async t => {
   const steve = await startSteve(t);
   await steve.event(started("USTRANGER"));

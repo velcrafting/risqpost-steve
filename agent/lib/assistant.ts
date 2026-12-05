@@ -1,11 +1,12 @@
 /**
- * Slack's assistant panel (decision 81).
+ * Slack's agent panel (decision 81).
  *
- * When a person opens Steve in the side panel, Slack sends
- * `assistant_thread_started`. Steve asks the desk what waits for that person,
- * titles the panel with the count, and offers four suggested prompts. No model
- * runs here; a prompt the person picks arrives as a direct message, and the
- * conversation lane answers it.
+ * When a person opens Steve as an agent, Slack sends `app_home_opened` for the
+ * Messages tab (Slack's agent messaging), or `assistant_thread_started` in the
+ * older assistant panel. Steve asks the desk what waits for that person,
+ * titles the prompts with the count, and offers four suggested prompts. No
+ * model runs here; a prompt the person picks arrives as a direct message, and
+ * the conversation lane answers it.
  */
 import type { SlackInboundEventContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
@@ -28,13 +29,25 @@ export function panelTitle(cards: { priority: string }[] | undefined): string {
   return `${cards.length} waiting for you${urgent ? `, ${urgent} urgent` : ""}`;
 }
 
-/** `assistant_thread_started`: title the panel and suggest prompts. */
-export async function handleAssistantThread(ctx: SlackInboundEventContext) {
-  const { event } = ctx.envelope;
+/** Where the prompts go: the Messages tab (no thread), or an assistant thread. */
+function promptPlace(event: Record<string, unknown>): { userId: string; channelId: string; threadTs?: string } | false | undefined {
+  if (event.type === "app_home_opened") {
+    if (event.tab !== "messages") return false;
+    return typeof event.user === "string" && typeof event.channel === "string"
+      ? { userId: event.user, channelId: event.channel } : undefined;
+  }
   if (event.type !== "assistant_thread_started") return false;
-  const thread = (event as { assistant_thread?: ThreadStart }).assistant_thread ?? {};
-  const { user_id: userId, channel_id: channelId, thread_ts: threadTs } = thread;
-  if (typeof userId !== "string" || typeof channelId !== "string" || typeof threadTs !== "string") return true;
+  const { user_id: userId, channel_id: channelId, thread_ts: threadTs } = (event.assistant_thread ?? {}) as ThreadStart;
+  return typeof userId === "string" && typeof channelId === "string" && typeof threadTs === "string"
+    ? { userId, channelId, threadTs } : undefined;
+}
+
+/** Opening Steve as an agent: suggest prompts, titled with the person's queue. */
+export async function handleAssistantThread(ctx: SlackInboundEventContext) {
+  const place = promptPlace(ctx.envelope.event as Record<string, unknown>);
+  if (place === false) return false;
+  if (!place) return true;
+  const { userId, channelId, threadTs } = place;
   let cards: { priority: string }[] | undefined;
   try {
     cards = (await desk.listWaiting(actorFromSlack(ctx.envelope.team_id, userId))).cards;
@@ -42,7 +55,8 @@ export async function handleAssistantThread(ctx: SlackInboundEventContext) {
     cards = undefined; // A person the desk doesn't know, or the desk is down: the prompts still help.
   }
   const result = await ctx.slack.request("assistant.threads.setSuggestedPrompts", {
-    channel_id: channelId, thread_ts: threadTs, title: panelTitle(cards), prompts: ASSISTANT_PROMPTS,
+    // An agent app's call must leave out `thread_ts`, or Slack drops it silently.
+    channel_id: channelId, ...(threadTs && { thread_ts: threadTs }), title: panelTitle(cards), prompts: ASSISTANT_PROMPTS,
   }).catch(() => ({ ok: false }));
   console.info("Assistant panel", { prompts: result.ok === true });
   return true;

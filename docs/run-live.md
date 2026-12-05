@@ -159,16 +159,15 @@ grants `groups:read` and `groups:write`. Then, as a person the desk names as a
 room manager, run `/steve rooms` and click **Set up rooms**. Steve creates the
 rooms as private channels, invites the desk's members and puts the cards in.
 
-### The assistant panel (decision 81)
+### The agent panel (decision 81)
 
 The panel needs a paid plan, so test it in a Developer Program sandbox. In the
 sandbox, create an app from `slack/manifest.json`, set its event, interactivity
-and command Request URLs to the deployment as in step 6, add the
-`assistant_thread_started` bot event, turn on **Agents & AI Apps**, and install
-it. Add its signing secret as `SLACK_SIGNING_SECRET_SANDBOX` and its bot token
+and command Request URLs to the deployment as in step 6, with the bot events
+`app_mention`, `message.im` and `app_home_opened`, and install it. Add its signing secret as `SLACK_SIGNING_SECRET_SANDBOX` and its bot token
 as `SLACK_BOT_TOKEN_<sandbox team id>` to the deployment, then redeploy. Map a
-sandbox person to a desk person, open Steve from the panel's ✨ button and
-check the title and the four prompts.
+sandbox person to a desk person, open Steve from the top bar and check the
+title and the four prompts at the top of his Messages tab.
 
 ## risqpost desk
 
