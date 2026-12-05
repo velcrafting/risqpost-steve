@@ -83,6 +83,7 @@ const write = (path: string): RouteDefinition => ({ method: "POST", path: DESK_R
 export default defineChannel({
   routes: [
     api("/v1/digests"),
+    api("/v1/rooms"),
     api("/v1/waiting"),
     api("/v1/receipts"),
     api("/v1/links"),

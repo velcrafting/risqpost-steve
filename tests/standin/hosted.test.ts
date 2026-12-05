@@ -137,3 +137,13 @@ test("a weak ETag from a compressed read still matches a conditional save", asyn
   assert.equal(strongTag('W/"abc"'), '"abc"');
   assert.equal(strongTag('"abc"'), '"abc"');
 });
+
+test("the hosted desk serves every contract operation", async () => {
+  const { default: channel } = await import("../../agent/channels/desk.ts");
+  const { default: contract } = await import("../../contract/desk.openapi.json", { with: { type: "json" } });
+  const hosted = new Set(channel.routes.map(route => `${route.method} ${route.path.replace(/^\/eve\/v1\/desk/, "").replace(/:id\b/, "{cardId}")}`));
+  const missing = Object.entries(contract.paths as Record<string, Record<string, unknown>>).flatMap(([path, operations]) =>
+    Object.keys(operations).filter(method => method !== "parameters").map(method => `${method.toUpperCase()} ${path}`))
+    .filter(operation => !hosted.has(operation));
+  assert.deepEqual(missing, []);
+});
