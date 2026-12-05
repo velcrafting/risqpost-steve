@@ -26,7 +26,7 @@ export const REASON_FORM = {
   noteAction: "note",
 } as const;
 
-const NOTE_LIMIT = 2000;
+const NOTE_LIMIT = 1000;
 const SLACK_TS = /^\d+\.\d+$/;
 const ACTIONS: readonly ReasonAction[] = ["hold", "skip", "decline"];
 
@@ -166,6 +166,11 @@ export async function handleReasonSubmission(payload: Submission, { waitUntil, r
   const rawNote = values[REASON_FORM.noteBlock]?.[REASON_FORM.noteAction]?.value;
   const note = typeof rawNote === "string" ? rawNote.trim() : "";
   const log = (outcome: string) => console.info("Reason form", { action: meta?.action, cardId: meta?.cardId, outcome });
+  if (note.length > NOTE_LIMIT) {
+    log("note_too_long");
+    // Steve never shortens a person's words; the person does.
+    return errorAt(REASON_FORM.noteBlock, `Write a note of up to ${NOTE_LIMIT.toLocaleString("en")} characters.`);
+  }
   if (!meta) {
     log("invalid_form");
     return errorAt(REASON_FORM.noteBlock, "Steve could not read this form. Close it and try again.");
@@ -187,7 +192,7 @@ export async function handleReasonSubmission(payload: Submission, { waitUntil, r
     const receipt = await desk.actOnCard(actor, meta.cardId, {
       version: meta.version, action: meta.action,
       ...(typeof picked === "string" && picked && { reason_id: picked }),
-      ...(note && { note: clip(note, NOTE_LIMIT) }),
+      ...(note && { note }),
     }, key);
     log(receipt.outcome);
     const slack = {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1717,7 +1717,7 @@
           "note": {
             "type": "string",
             "minLength": 1,
-            "description": "Optional. The person's own explanation, in their words. Required for `hold` when the card has `hold_note_required`. The desk may keep it with the card's history. A desk never writes it for the person. Steve sends at most 2,000 characters."
+            "description": "Optional. The person's own explanation, in their words. Required for `hold` when the card has `hold_note_required`. The desk may keep it with the card's history. A desk never writes it for the person, and never shortens it. Steve sends at most 1,000 characters; a desk answers a longer note with 422 `invalid_request`, saying the limit."
           }
         }
       },

@@ -350,7 +350,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     let summary: string;
     // Decision 83: the person's own words. The desk keeps them; it never writes them.
     const note = typeof body.note === "string" ? body.note.trim() : "";
-    if (Object.hasOwn(body, "note") && (!note || note.length > 2000)) throw invalidRequest("Write a note of up to 2,000 characters.");
+    if (Object.hasOwn(body, "note") && (!note || note.length > 1000)) throw invalidRequest("Write a note of up to 1,000 characters.");
     /** A reason from the card's list for this action, when it lists any. */
     const pickReason = (list: Card["escalation_reasons"], what: string) => {
       if (!list.length) return undefined;

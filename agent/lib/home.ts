@@ -7,6 +7,7 @@
 import type { SlackInboundEventContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
 import { escapeSlack, localTime, statusLine, type SlackBlock } from "./cards.ts";
+import { linkBlock } from "./link-step.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary } from "./desk-types.ts";
 
@@ -24,12 +25,15 @@ export function dmLink(teamId: string | undefined, appId: unknown, channel: unkn
   return undefined;
 }
 
-export function drawHome(cards: CardSummary[] | { problem: string }, now: Date, link?: string): { type: "home"; blocks: SlackBlock[] } {
+export function drawHome(cards: CardSummary[] | { problem: string; unknown?: boolean }, now: Date, link?: string): { type: "home"; blocks: SlackBlock[] } {
   const blocks: SlackBlock[] = [];
   const section = (mrkdwn: string): SlackBlock => ({ type: "section", text: { type: "mrkdwn", text: mrkdwn } });
   const context = (mrkdwn: string): SlackBlock => ({ type: "context", elements: [{ type: "mrkdwn", text: mrkdwn }] });
   if (!Array.isArray(cards)) {
     blocks.push(section("*Steve*"), context(escapeSlack(cards.problem)));
+    // Decision 84: a person the desk doesn't know yet can link themselves.
+    const step = cards.unknown ? linkBlock() : undefined;
+    if (step) blocks.push(step);
     return { type: "home", blocks };
   }
   const ordered = cards.toSorted((a, b) => Number(b.priority === "urgent") - Number(a.priority === "urgent"));
@@ -74,7 +78,7 @@ export async function handleHomeOpened(ctx: SlackInboundEventContext, now = new 
   } catch (error) {
     const problem = error instanceof DeskProblem && (error.problem.code === "unknown_actor" || error.problem.code === "refused")
       ? error.problem.message : "Steve could not reach the desk. Try again in a minute.";
-    view = drawHome({ problem }, now);
+    view = drawHome({ problem, unknown: error instanceof DeskProblem && error.problem.code === "unknown_actor" }, now);
   }
   const published = await ctx.slack.request("views.publish", { user_id: userId, view }).catch(() => ({ ok: false }));
   console.info("Home tab", { published: published.ok === true });

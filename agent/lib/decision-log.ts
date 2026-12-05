@@ -52,7 +52,7 @@ export function drawDecisionLog(receipts: Receipt[], titles: Map<string, string>
 export type LogOutcome =
   | { kind: "created"; url: string }
   | { kind: "empty" }
-  | { kind: "problem"; message: string };
+  | { kind: "problem"; message: string; problem?: { code?: string } };
 
 /** Build the canvas and share it, read-only, with the person who asked. */
 export async function createDecisionLog(
@@ -66,7 +66,7 @@ export async function createDecisionLog(
   } catch (error) {
     const problem = error instanceof DeskProblem ? error.problem : undefined;
     const known = problem?.code === "unknown_actor" || problem?.code === "refused";
-    return { kind: "problem", message: known ? problem.message : "Steve could not reach the desk." };
+    return { kind: "problem", message: known ? problem.message : "Steve could not reach the desk.", problem };
   }
   if (!receipts.length) return { kind: "empty" };
 

@@ -143,6 +143,13 @@ working while your computer sleeps. The walkthroughs below work the same way.
    switch then changes the hosted desk. Card links are
    `https://<domain>/eve/v1/desk/cards/<id>`. Digests also go out on Steve's schedule.
 
+### Link step (decision 84)
+
+Set `DESK_LINK_URL` to the desk's own link page and, if you like,
+`DESK_LINK_LABEL` to the button's words. A person the desk doesn't know
+(`403 unknown_actor`) then sees the desk's message and that button on
+`/steve`, the Home tab, the What's waiting shortcut and any card button.
+
 ### Change events (decision 76)
 
 Set `DESK_EVENTS_URL=https://<domain>/eve/v1/desk-events` and a new random

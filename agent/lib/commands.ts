@@ -7,6 +7,7 @@
 import type { SlackSlashCommand, SlackSlashCommandContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
 import { drawDigest, escapeSlack, localTime, utcTime, type Drawn } from "./cards.ts";
+import { withLinkStep } from "./link-step.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary } from "./desk-types.ts";
 import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
@@ -127,7 +128,7 @@ async function waitingFor(command: SlackSlashCommand, teamId: string, now: Date)
   } catch (error) {
     const problem = error instanceof DeskProblem ? error.problem : undefined;
     const known = problem?.code === "unknown_actor" || problem?.code === "refused";
-    return note(known ? escapeSlack(problem.message) : "Steve could not reach the desk.");
+    return withLinkStep(note(known ? escapeSlack(problem.message) : "Steve could not reach the desk."), problem);
   }
   if (!cards.length) return note("*Nothing is waiting for you.*\nEven St. Eve takes the afternoon off.", "Nothing is waiting for you.");
   const urgent = cards.filter(card => card.priority === "urgent").length;
@@ -194,11 +195,11 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
   if (verb === "log") {
     const outcome = await decisionLog(command, ctx, now);
     console.info("Slash command", { verb: "log", outcome: outcome.kind });
-    await privately(note(
+    await privately(withLinkStep(note(
       outcome.kind === "created" ? `Your decision log is ready: <${outcome.url}|open the canvas>. Only you can open it.`
         : outcome.kind === "empty" ? `Nothing was decided in the last ${LOG_DAYS} days that you can see.`
         : escapeSlack(outcome.message),
-    ));
+    ), outcome.kind === "problem" && "problem" in outcome ? outcome.problem : undefined));
     return;
   }
   await privately(note(helpText));

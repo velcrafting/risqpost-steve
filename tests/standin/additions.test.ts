@@ -172,7 +172,7 @@ test("decision 83: hold, skip and decline carry the person's reason, as the card
   // A hold here needs the person's own words; blank or too long is refused.
   assert.equal((await act("c-103", reviewer, { version: "1", action: "hold" }, "hold-0-c83", 422)).code, "invalid_request");
   assert.equal((await act("c-103", reviewer, { version: "1", action: "hold", note: "" }, "hold-00-c83", 422)).code, "invalid_request");
-  assert.equal((await act("c-103", reviewer, { version: "1", action: "hold", note: "x".repeat(2001) }, "hold-000-c83", 422)).code, "invalid_request");
+  assert.equal((await act("c-103", reviewer, { version: "1", action: "hold", note: "x".repeat(1001) }, "hold-000-c83", 422)).code, "invalid_request");
   // A skip names one of the listed reasons.
   assert.equal((await act("c-103", reviewer, { version: "1", action: "skip" }, "skip-0-c83", 422)).code, "invalid_reason");
   const skipped = await act("c-103", reviewer, { version: "1", action: "skip", reason_id: "s-no-answer" }, "skip-1-c83");

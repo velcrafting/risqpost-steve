@@ -38,7 +38,10 @@ export async function handleShortcut(shortcut: SlackShortcut, ctx: SlackShortcut
       blocks = drawHome(cards, now, link).blocks;
     } catch (error) {
       const known = error instanceof DeskProblem && (error.problem.code === "unknown_actor" || error.problem.code === "refused");
-      blocks = drawHome({ problem: known ? error.problem.message : "Steve could not reach the desk. Try again in a minute." }, now).blocks;
+      blocks = drawHome({
+        problem: known ? error.problem.message : "Steve could not reach the desk. Try again in a minute.",
+        unknown: error instanceof DeskProblem && error.problem.code === "unknown_actor",
+      }, now).blocks;
     }
   }
   const view = {

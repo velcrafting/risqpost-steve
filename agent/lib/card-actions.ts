@@ -12,6 +12,7 @@ import type { Receipt } from "./desk-types.ts";
 import { addPlace, caughtUp, follow, removePlace } from "./card-trail.ts";
 import { openReasonForm } from "./reason-form.ts";
 import { isDirectMessage, showCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
+import { withLinkStep } from "./link-step.ts";
 
 export const CARD_ACTIONS = {
   /** Open one card from the digest. */
@@ -406,7 +407,8 @@ export async function handleCardAction(
     logOutcome(problem?.code ?? "desk_unavailable");
     // Nothing settled: the card is still shown here, so it keeps its live redraws.
     if (removedPlace && problem?.code !== "not_found") await addPlace(cardId, { channel: slack.channelId, ts: messageTs, actor, ...(digestTs && { digestTs }) });
-    await tellClicker(message);
+    // Decision 84: a person the desk doesn't know yet gets a button to link themselves.
+    await sendPrivately(slack, userId, withLinkStep(drawRefusal(message), problem));
     return true;
   }
 

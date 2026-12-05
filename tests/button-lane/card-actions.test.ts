@@ -254,8 +254,9 @@ test("an escalation is available to Legal after a fresh channel starts against t
   checkReceiptLine(legalChannel.calls[2].body, receipts[1].summary);
 });
 
-test("role and unknown actor refusals are private and leave the card unchanged", async t => {
+test("role and unknown actor refusals are private and leave the card unchanged; the unknown person gets the link step", async t => {
   const { activity } = setup(t);
+  process.env.DESK_LINK_URL = "http://127.0.0.1:5173/desk/link";
   const { click, calls } = startChannel();
   await click(approve("c-101", "ULEGAL"));
   await click(approve("c-101", "UUNKNOWN"));
@@ -264,6 +265,11 @@ test("role and unknown actor refusals are private and leave the card unchanged",
     ["chat.postEphemeral", "UUNKNOWN", "The desk does not know who you are. Ask the desk administrator to map your identity."],
   ]);
   assert.deepEqual(await activity("c-101"), []);
+  // Decision 84: only the person the desk doesn't know gets the button to the link page.
+  assert.deepEqual(blockControls(calls[0].body.blocks), []);
+  assert.deepEqual(blockControls(calls[1].body.blocks).map(control => [control.action_id, (control as { url?: string }).url]), [
+    ["steve.link", "http://127.0.0.1:5173/desk/link"],
+  ]);
 });
 
 test("an invisible card removes the clicked message's controls without showing any card data", async t => {
@@ -423,6 +429,17 @@ test("decision 83: eve hands the reason form to onView; a cancel or another app'
   assert.equal(filed.status, 200);
   assert.equal((await activity("c-103"))[0]?.outcome, "skipped");
   assert.deepEqual(fake.calls.map(call => call.method), ["chat.update", "chat.postMessage"]);
+});
+
+test("decision 84: a note over 1,000 characters is refused in the form and never shortened", async t => {
+  const { activity } = setup(t);
+  const { click, calls } = startChannel();
+  await click({ ...open("c-103"), actionId: CARD_ACTIONS.hold, triggerId: "trigger-1" });
+  const view = JSON.parse(String(calls[0].body.view)) as { blocks: { block_id?: string; element?: { max_length?: number } }[] };
+  assert.equal(view.blocks.find(block => block.block_id === REASON_FORM.noteBlock)?.element?.max_length, 1000);
+  const answer = await submitReason(calls, { note: "x".repeat(1001) });
+  assert.deepEqual(answer, { action: "errors", errors: { [REASON_FORM.noteBlock]: "Write a note of up to 1,000 characters." } });
+  assert.deepEqual(await activity("c-103"), []);
 });
 
 test("decision 83: a Hold click with no form trigger, or outside a DM, tells the person where to do it and writes nothing", async t => {
