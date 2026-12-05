@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  AllowedAction, Card, CardState, CardSummary, CheckResult, Digest, Person, Problem, Receipt,
+  AllowedAction, Card, CardState, CardSummary, CheckResult, Digest, Person, Problem, Receipt, Room,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -20,8 +20,17 @@ type Group = {
   escalation_reasons: Reason[];
 };
 
+/** Decision 80: a room the desk wants in chat, with its members as fixture people. */
+type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind"> & {
+  people: string[];
+  managers: string[];
+  /** Topic routing: the cards that belong here. An escalations room takes every urgent or escalated card instead. */
+  cards?: string[];
+};
+
 export type Fixture = {
   desk: { id: string; label: string; group_word: string };
+  rooms?: FixtureRoom[];
   people: FixturePerson[];
   checks: Check[];
   groups: Group[];
@@ -231,6 +240,35 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       }
     }
     return digests;
+  }
+
+  /** Decision 80: every actor mapped to one of these people. */
+  function actorsOf(ids: string[], actors: ActorMap) {
+    return Object.entries(actors).filter(([actor, id]) => actorPattern.test(actor) && ids.includes(id)).map(([actor]) => actor);
+  }
+
+  function listRooms(actors: ActorMap): Room[] {
+    const all = [...cards.values()];
+    const open = (card: DeskCard) => card.state !== "done";
+    return (fixture.rooms ?? []).map((room) => {
+      const routed = room.kind === "escalations"
+        ? all.filter((card) => open(card) && (card.summary.priority === "urgent" || card.escalated))
+        : room.kind === "topic" ? all.filter((card) => open(card) && room.cards?.includes(card.summary.id)) : [];
+      const held = (card: DeskCard) => Boolean(card.heldReason) || card.state === "held";
+      return {
+        id: room.id, name: room.name, purpose: room.purpose, kind: room.kind,
+        members: actorsOf(room.people, actors),
+        managers: actorsOf(room.managers, actors),
+        card_ids: routed.map((card) => card.summary.id),
+        ...(room.kind === "report" && { counts: {
+          waiting: all.filter((card) => isWaiting(card) && card.state === "waiting" && !held(card)).length,
+          urgent: all.filter((card) => isWaiting(card) && !held(card) && card.summary.priority === "urgent").length,
+          awaiting_approval: all.filter((card) => card.state === "awaiting_approval").length,
+          held: all.filter(held).length,
+          done: all.filter((card) => card.state === "done").length,
+        } }),
+      };
+    });
   }
 
   function runChecks(group: Group, text: string): CheckResult {
@@ -474,6 +512,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       return person;
     },
     listDigests,
+    listRooms,
     listWaiting,
     getCard,
     claim,

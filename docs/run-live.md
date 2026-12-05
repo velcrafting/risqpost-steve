@@ -152,6 +152,13 @@ thread, ask Steve "tell me when c-101 changes"; act on that card as another
 role, and Steve says where it stands now in the same thread. Subscriptions
 need the deployed agent: a local `eve dev` accepts events but has no watchers.
 
+### Rooms (decision 80)
+
+Paste `slack/manifest.json` into the app's manifest page and reinstall, which
+grants `groups:read` and `groups:write`. Then, as a person the desk names as a
+room manager, run `/steve rooms` and click **Set up rooms**. Steve creates the
+rooms as private channels, invites the desk's members and puts the cards in.
+
 ## risqpost desk
 
 1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with

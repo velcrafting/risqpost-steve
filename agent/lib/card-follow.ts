@@ -8,6 +8,7 @@ import { drawCard, drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "
 import { caughtUp, readTrail, removePlace, unfollow, type Follower, type Place } from "./card-trail.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card, Receipt } from "./desk-types.ts";
+import { isRoomPlace, redrawRoomPlace } from "./rooms.ts";
 
 type Request = SlackHandle["request"];
 
@@ -36,6 +37,7 @@ async function update(request: Request, channel: string, ts: string, drawn: Draw
 }
 
 async function redraw(cardId: string, place: Place, request: Request, now: Date) {
+  if (isRoomPlace(place)) return redrawRoomPlace(request, cardId, place, now);
   const card = await cardAs(place.actor, cardId);
   const drawn = card ? drawCard(card, now, place.digestTs ? { digestTs: place.digestTs } : {}) : drawRefusal(unavailable);
   const updated = await update(request, place.channel, place.ts, drawn);

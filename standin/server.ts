@@ -155,6 +155,9 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       if (request.method === "GET" && path === "/v1/digests") {
         return Response.json({ digests: desk.listDigests(map) });
       }
+      if (request.method === "GET" && path === "/v1/rooms") {
+        return Response.json({ rooms: desk.listRooms(map) });
+      }
       const actor = request.headers.get(ACTOR_HEADER) ?? "";
       const person = desk.identify(actor, map);
       if (request.method === "GET" && path === "/v1/waiting") {

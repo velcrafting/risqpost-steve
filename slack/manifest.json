@@ -45,7 +45,9 @@
         "bookmarks:write",
         "canvases:write",
         "links:read",
-        "links:write"
+        "links:write",
+        "groups:read",
+        "groups:write"
       ]
     }
   },

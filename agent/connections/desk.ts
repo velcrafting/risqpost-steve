@@ -20,7 +20,7 @@ export default defineOpenAPIConnection({
   baseUrl: deskUrl(),
   description:
     "The desk: the source of decisions. Read what waits for the person, show a card, check an edit, record a decision, and show what happened.",
-  // `listDigests` is service-level. Only the digest schedule calls it.
+  // `listDigests` and `listRooms` are service-level. Only the button lane and schedules call them.
   operations: {
     allow: ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity"],
   },

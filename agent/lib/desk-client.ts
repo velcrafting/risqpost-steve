@@ -6,7 +6,7 @@
  */
 import { ACTOR_HEADER } from "./actor.ts";
 import { deskToken, deskUrl } from "./config.ts";
-import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt } from "./desk-types.ts";
+import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room } from "./desk-types.ts";
 
 /** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
 export class DeskProblem extends Error {
@@ -58,6 +58,9 @@ const card = (cardId: string) => `/v1/cards/${encodeURIComponent(cardId)}`;
 export const desk = {
   /** Service-level: who has cards waiting. No actor. */
   listDigests: () => call<{ digests: Digest[] }>({ method: "GET", path: "/v1/digests" }),
+
+  /** Service-level and optional (decision 80): the desk's rooms. No actor. */
+  listRooms: () => call<{ rooms: Room[] }>({ method: "GET", path: "/v1/rooms" }),
 
   listWaiting: (actor: string) =>
     call<{ cards: CardSummary[] }>({ method: "GET", path: "/v1/waiting", actor }),

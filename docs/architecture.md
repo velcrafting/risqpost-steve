@@ -72,6 +72,10 @@ eve has no hook for a custom modal's submission: `view_submission` reaches only 
 
 `agent/schedules/digest.ts` runs on a cron and calls `sendDigests`: one `listDigests` call, then for each actor one `listWaiting` call and one direct message. No model. The desk decides who has something waiting; Steve never keeps a list of people.
 
+### Rooms (decision 80)
+
+The desk's optional `listRooms` names rooms, their members and managers, and the cards routed to each. `agent/lib/rooms.ts` creates a room as a private channel only when a manager clicks **Set up rooms** under `/steve rooms`, and finds it again by name. A card goes into a room whole only if `getCard` succeeds for every person in the channel; otherwise the room gets a locked line. Room cards have no Approve: **Open in my DM** and **Why it matters** act for the person who clicks. Room messages are trail places, so they redraw on `card.changed` with the check run again. The digest run and each change put newly routed cards in; report rooms get the desk's counts.
+
 ## Where things live
 
 | Path | What it is | Who writes it |

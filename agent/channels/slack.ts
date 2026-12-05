@@ -22,6 +22,7 @@ import { handleHomeOpened } from "../lib/home.ts";
 import { handleShortcut } from "../lib/shortcuts.ts";
 import { answerSharedMention } from "../lib/shared-conversations.ts";
 import { isDirectMessage } from "../lib/slack-post.ts";
+import { handleRoomAction } from "../lib/rooms.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
 
 export default slackChannel({
@@ -57,6 +58,7 @@ export default slackChannel({
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
     if (await handleDigestAction(action, ctx)) return;
+    if (await handleRoomAction(action, ctx)) return;
     await handleCardAction(action, ctx, startEdit);
   },
 });

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -871,6 +871,46 @@
           }
         }
       }
+    },
+    "/v1/rooms": {
+      "get": {
+        "operationId": "listRooms",
+        "summary": "The desk's rooms",
+        "description": "Decision 80. Service-level and optional: a desk without rooms returns an empty list or 404. No actor header.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "rooms"
+                  ],
+                  "properties": {
+                    "rooms": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Room"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1512,6 +1552,101 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Room": {
+        "type": "object",
+        "description": "Decision 80: a room is a chat channel for a part of the desk's work. The desk decides who is in it, who may set it up and which cards go there. Steve still checks, card by card, that every person in the channel may see a card before it goes in whole.",
+        "required": [
+          "id",
+          "name",
+          "purpose",
+          "kind",
+          "members",
+          "managers",
+          "card_ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "The channel name Steve creates and finds the room by: lowercase letters, digits, - and _, at most 80."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "One line for the channel's purpose; Slack keeps 250 characters."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "topic",
+              "escalations",
+              "report"
+            ],
+            "description": "`report` rooms get counts, not cards."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Who the desk wants in the channel."
+          },
+          "managers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Who may ask Steve to set the room up."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Cards routed to this room now: by topic, priority or escalation, as the desk decides."
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "waiting",
+              "urgent",
+              "awaiting_approval",
+              "held",
+              "done"
+            ],
+            "description": "For a `report` room: the desk's own numbers.",
+            "properties": {
+              "waiting": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "urgent": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "awaiting_approval": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "held": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
           }
         }
       }

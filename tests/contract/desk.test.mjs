@@ -10,6 +10,7 @@ import contract from "../../contract/desk.openapi.json" with { type: "json" };
 const generator = fileURLToPath(new URL("../../scripts/generate-types.mjs", import.meta.url));
 // listReceipts and resolveLink: added with the owner's approval for map P12 and P13 (decisions 72 and 73).
 // claimCard and releaseCard: added with the owner's approval for decision 75.
+// listRooms: service-level, added with the owner's approval for decision 80.
 const perPerson = ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity", "listReceipts", "resolveLink",
   "claimCard", "releaseCard"];
 const methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
@@ -21,11 +22,13 @@ const operations = Object.values(contract.paths).flatMap((path) =>
   })),
 );
 
-test("the OpenAPI 3.1 desk contract defines exactly the eleven named operations", () => {
+const serviceLevel = ["listDigests", "listRooms"];
+
+test("the OpenAPI 3.1 desk contract defines exactly the twelve named operations", () => {
   assert.match(contract.openapi, /^3\.1\.\d+$/);
   assert.match(contract.info?.title, /\S/);
   assert.match(contract.info?.version, /\S/);
-  assert.deepEqual(operations.map(({ operationId }) => operationId).sort(), ["listDigests", ...perPerson].sort());
+  assert.deepEqual(operations.map(({ operationId }) => operationId).sort(), [...serviceLevel, ...perPerson].sort());
 });
 
 function* references(value) {
@@ -60,7 +63,7 @@ test("the desk requires the actor on per-person operations and idempotency on wr
     const headers = new Map(parameters
       .filter(({ in: location }) => location === "header")
       .map(({ name, required }) => [name.toLowerCase(), required]));
-    if (operationId === "listDigests") {
+    if (serviceLevel.includes(operationId)) {
       assert.equal(headers.has("x-desk-actor"), false, operationId);
     } else {
       assert.equal(headers.get("x-desk-actor"), true, operationId);

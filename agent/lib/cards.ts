@@ -354,6 +354,52 @@ function embedButtons(card: DeskCard, digestTs?: string): unknown[] {
   return buttons;
 }
 
+/** Decision 80: a room card's colour depends on the card alone, not on who reads it. */
+function roomColor(card: DeskCard) {
+  if (card.held_reason?.trim()) return EMBED_COLORS.elsewhere;
+  if (card.priority === "urgent") return EMBED_COLORS.urgent;
+  if (card.state === "awaiting_approval") return EMBED_COLORS.approval;
+  return EMBED_COLORS.ready;
+}
+
+/** Decision 80: a room card's buttons act for whoever clicks, and only privately. */
+function roomButtons(card: Pick<DeskCard, "id" | "version">): unknown[] {
+  const ref = { cardId: card.id, version: card.version };
+  return [
+    { type: "button", action_id: CARD_ACTIONS.open, text: plain("Open in my DM"), value: encodeCardRef(ref), style: "primary" },
+    { type: "button", action_id: `${CARD_ACTIONS.more}.why`, text: plain(moreLabels.why), value: encodeMoreRef({ ...ref, action: "why" }) },
+  ];
+}
+
+/**
+ * Decision 80: a room card that someone in the room may not see. It shows
+ * nothing from the card; Open asks the desk again as the person who clicks.
+ */
+export function drawLockedCard(card: Pick<DeskCard, "id" | "version">): Drawn {
+  return {
+    blocks: [
+      context("🔒 A card for this room that not everyone here may see."),
+      { type: "actions", elements: [roomButtons(card)[0]] },
+    ],
+    fallbackText: "A card for this room. Open it in your DM.",
+  };
+}
+
+/** Decision 80: the desk's numbers, for a report room. */
+export function drawRoomReport(counts: { waiting: number; urgent: number; awaiting_approval: number; held: number; done: number }, now: Date): Drawn {
+  const text = [
+    "📊 *The desk now*",
+    `• ${counts.waiting} waiting for a decision${counts.urgent ? `, ${counts.urgent} urgent` : ""}`,
+    `• ${counts.awaiting_approval} waiting for a second approval`,
+    `• ${counts.held} on hold`,
+    `• ${counts.done} done`,
+  ].join("\n");
+  return {
+    blocks: [{ type: "section", text: { type: "mrkdwn", text } }, context(`As of ${localTime(now.toISOString())}.`)],
+    fallbackText: `The desk now: ${counts.waiting} waiting, ${counts.urgent} urgent.`,
+  };
+}
+
 /**
  * What More opens, privately, under a card: the actions the card has no room
  * for. Each one names the card message, so it redraws that card.
@@ -389,10 +435,10 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
  * card's other actions. Above both, one line says who the card waits on.
  * Desk text is escaped wherever Slack reads mrkdwn.
  */
-export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: string } = {}): Drawn {
+export function drawCard(card: DeskCard, now: Date, { digestTs, room = false }: { digestTs?: string; room?: boolean } = {}): Drawn {
   if (card.state === "done" || card.state === "held") return drawSettled(card);
   const title = card.title.trim() ? card.title : "Decision";
-  const color = embedColor(card);
+  const color = room ? roomColor(card) : embedColor(card);
   // The digest the card was opened from rides on every button, so a settle can tick it.
   const ref = { cardId: card.id, version: card.version, ...(digestTs && { digestTs }) };
 
@@ -413,11 +459,12 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
   const bar = timeUsedBar(card.item.at, card.due_at, now);
   if (bar) embed.push(context(bar));
   if (card.history_note) embed.push(context(escapeSlack(card.history_note)));
-  const claim = claimLine(card);
+  const claim = claimLine(card, room);
   if (claim) embed.push(context(claim));
 
   const answers: SlackBlock[] = [];
-  const decide = card.allowed.includes("decide");
+  // Decision 80: in a room nobody decides; each person opens the card in their own DM.
+  const decide = !room && card.allowed.includes("decide");
   for (const [index, choice] of card.choices.entries()) {
     const number = index + 1;
     const name = choice.label?.trim();
@@ -435,8 +482,8 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
       } }),
     });
   }
-  const buttons = embedButtons(card, digestTs);
-  if (card.allowed.includes("decline")) {
+  const buttons = room ? roomButtons(card) : embedButtons(card, digestTs);
+  if (!room && card.allowed.includes("decline")) {
     // Decision 75: the second approver may send the decision back to the person who sent it.
     buttons.unshift({
       type: "button", action_id: CARD_ACTIONS.decline, text: plain("Decline"), style: "danger",
@@ -452,10 +499,11 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
 
   // A line above the embed, so Slack shows it instead of the plain-text fallback.
   const waitingOn = card.held_reason?.trim() ? `⏸️ On hold: ${escapeSlack(cut(card.held_reason.trim(), 200))}`
+    : room ? (card.state === "awaiting_approval" ? "Waiting for a second approval" : "Waiting for a decision")
     : !card.allowed.length ? (card.claimed_by ? "Someone else is working on this" : "Waiting on someone else")
     : card.state === "awaiting_approval" ? "Waiting for your approval" : "Waiting for you";
   // A long embed folds behind "Show more", so the person's own claim also shows up here.
-  const mine = card.claimed_by && card.allowed.includes("release") ? " · ✋ You're on it" : "";
+  const mine = room ? " · Open it to act in your DM" : card.claimed_by && card.allowed.includes("release") ? " · ✋ You're on it" : "";
   return {
     blocks: [context(`${card.priority === "urgent" ? "🔴 *Urgent* · " : ""}${waitingOn}${mine}`)],
     attachments: [{ color, blocks: embed }, { color, blocks: answers }],
@@ -467,10 +515,10 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
  * Decision 75: who is working on the card. The desk lists `release` only for
  * the person holding the claim, so that is how Steve knows it is them.
  */
-function claimLine(card: DeskCard): string | undefined {
+function claimLine(card: DeskCard, room = false): string | undefined {
   if (!card.claimed_by) return undefined;
   const until = localTime(card.claimed_by.until);
-  return card.allowed.includes("release")
+  return !room && card.allowed.includes("release")
     ? `✋ You're working on this until ${until}.`
     : `✋ ${escapeSlack(card.claimed_by.person.display_name)} is working on this until ${until}.`;
 }

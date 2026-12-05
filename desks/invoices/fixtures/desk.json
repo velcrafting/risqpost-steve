@@ -4,6 +4,11 @@
     "label": "Birchglass Supply: supplier invoices",
     "group_word": "approval band"
   },
+  "rooms": [
+    { "id": "room-payables", "name": "steve-payables", "purpose": "Supplier bills waiting for a decision. Steve brings the cards; you decide in your DM.", "kind": "topic", "people": ["p-buyer", "p-clerk", "p-finance"], "managers": ["p-finance"], "cards": ["i-101", "i-102", "i-104", "i-105"] },
+    { "id": "room-urgent", "name": "steve-urgent-payables", "purpose": "Urgent or escalated bills, as they happen.", "kind": "escalations", "people": ["p-clerk", "p-finance"], "managers": ["p-finance"] },
+    { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
+  ],
   "people": [
     { "id": "p-buyer", "display_name": "Tav Vellan", "role": "buyer" },
     { "id": "p-clerk", "display_name": "Sela Mordren", "role": "finance clerk" },

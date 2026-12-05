@@ -298,7 +298,8 @@ export async function handleCardAction(
       logOutcome(kind === "why" ? "why_shown" : kind === "menu" ? "menu_shown" : "picker_shown");
     } catch (error) {
       const notFound = error instanceof DeskProblem && error.problem.code === "not_found";
-      if (notFound) await updateMessage(slack, messageTs, drawRefusal(unavailable));
+      // In a shared conversation (a room, decision 80) the card is not this person's to redraw.
+      if (notFound && isDirectMessage(slack.channelId)) await updateMessage(slack, messageTs, drawRefusal(unavailable));
       logOutcome(error instanceof DeskProblem ? error.problem.code : "desk_unavailable");
       await tellClicker(notFound ? unavailable : `${cannotReach} Nothing was recorded.`);
     }
@@ -363,7 +364,7 @@ export async function handleCardAction(
         break;
       case "not_found":
         message = unavailable;
-        await updateMessage(slack, messageTs, drawRefusal(message));
+        if (isDirectMessage(slack.channelId)) await updateMessage(slack, messageTs, drawRefusal(message));
         break;
       case "stale":
         message = await refreshCard(slack, messageTs, actor, cardId, digestTs) === "not_found"

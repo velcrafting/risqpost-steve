@@ -118,6 +118,23 @@ export type CardChanged = {
   "at": string;
 };
 
+export type Room = {
+  "id": string;
+  "name": string;
+  "purpose": string;
+  "kind": "topic" | "escalations" | "report";
+  "members": Array<string>;
+  "managers": Array<string>;
+  "card_ids": Array<string>;
+  "counts"?: {
+    "waiting": number;
+    "urgent": number;
+    "awaiting_approval": number;
+    "held": number;
+    "done": number;
+  };
+};
+
 export type ProblemCode = Problem["code"];
 export type Priority = CardSummary["priority"];
 export type CardState = Card["state"];

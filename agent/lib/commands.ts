@@ -11,6 +11,7 @@ import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary } from "./desk-types.ts";
 import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
 import { dmLink } from "./home.ts";
+import { describeRooms } from "./rooms.ts";
 import { respondVia } from "./slack-post.ts";
 
 export const COMMAND = "/steve";
@@ -23,6 +24,7 @@ export const helpText = [
   "*/steve* shows what's waiting for you. Only you see it.",
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
   `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
+  "*/steve rooms* lists the desk's rooms. A room manager can set them up from there.",
   "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
     + "Steve can't see your time zone, so he needs it from you.",
@@ -169,6 +171,18 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
   if (verb === "steve" || verb === "who") {
     const sent = await respondVia(command.responseUrl, notThatSteve(), { inChannel: true });
     console.info("Slash command", { verb: "steve", sent });
+    return;
+  }
+  if (verb === "rooms") {
+    // Decision 80: the desk's rooms, privately; a manager gets Set up rooms.
+    let drawn: Drawn;
+    try {
+      drawn = await describeRooms(ctx.slack.request, actorFromSlack(command.teamId ?? ctx.slack.teamId ?? "", command.user.id));
+    } catch {
+      drawn = note("Steve could not verify your Slack identity.");
+    }
+    const sent = await privately(drawn);
+    console.info("Slash command", { verb: "rooms", sent });
     return;
   }
   if (verb === "bookmark") {
