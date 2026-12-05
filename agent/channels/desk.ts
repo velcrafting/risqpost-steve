@@ -15,7 +15,7 @@ import { defineChannel } from "eve/channels";
 import type { RouteDefinition } from "eve/channels";
 import firstDesk from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import secondDesk from "../../desks/invoices/fixtures/desk.json" with { type: "json" };
-import { createStandin, ROLE_PATH } from "../../standin/server.ts";
+import { createStandin, ROLE_PATH, standinEvents } from "../../standin/server.ts";
 import { blobStore } from "../../standin/store.ts";
 import type { ActorMap, Fixture } from "../../standin/desk.ts";
 
@@ -50,20 +50,22 @@ function hosted() {
       token: process.env.DESK_TOKEN ?? "",
       publicUrl: process.env.STANDIN_PUBLIC_URL || undefined,
       store: process.env.VERCEL ? blobStore() : undefined,
+      // Decision 76: the hosted desk sends its change events to Steve's own events route.
+      events: standinEvents(),
     });
   }
   return standin;
 }
 
 /** Hand the request to the stand-in with the hosting prefix taken off. */
-async function forward(request: Request, base: string): Promise<Response> {
+async function forward(request: Request, base: string, waitUntil?: (task: Promise<unknown>) => void): Promise<Response> {
   if (process.env.STEVE_HOST_STANDIN !== "1") return new Response("Not found", { status: 404 });
   const url = new URL(request.url);
   const path = url.pathname.slice(base.length) || "/";
   const init: RequestInit = { method: request.method, headers: request.headers };
   if (request.method !== "GET" && request.method !== "HEAD") init.body = await request.text();
   try {
-    return await hosted().handle(new Request(new URL(path + url.search, url), init));
+    return await hosted().handle(new Request(new URL(path + url.search, url), init), { waitUntil });
   } catch (error) {
     console.error("Hosted desk", { outcome: "failed", error: (error as Error)?.name, message: (error as Error)?.message });
     return Response.json(
@@ -73,7 +75,8 @@ async function forward(request: Request, base: string): Promise<Response> {
   }
 }
 
-const handler = (request: Request) => forward(request, DESK_ROUTE);
+const handler = (request: Request, { waitUntil }: { waitUntil: (task: Promise<unknown>) => void }) =>
+  forward(request, DESK_ROUTE, waitUntil);
 const api = (path: string, method: "GET" | "PUT" = "GET"): RouteDefinition => ({ method, path: DESK_ROUTE + path, handler });
 const write = (path: string): RouteDefinition => ({ method: "POST", path: DESK_ROUTE + path, handler });
 

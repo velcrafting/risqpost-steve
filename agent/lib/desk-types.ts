@@ -110,6 +110,14 @@ export type Claim = {
   "until": string;
 };
 
+export type CardChanged = {
+  "id": string;
+  "type": "card.changed";
+  "card_id": string;
+  "version": string;
+  "at": string;
+};
+
 export type ProblemCode = Problem["code"];
 export type Priority = CardSummary["priority"];
 export type CardState = Card["state"];

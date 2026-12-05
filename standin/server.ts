@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { ACTOR_HEADER } from "../agent/lib/actor.ts";
+import { signedEvent } from "../agent/lib/desk-events.ts";
 import { CARD_PAGE_PATH, createDesk, DeskError, type ActorMap, type Fixture } from "./desk.ts";
 import type { DeskLog, LogStore } from "./store.ts";
 
@@ -16,7 +17,12 @@ type StandinOptions = {
   publicUrl?: string;
   /** Hosted only: where accepted writes are kept, so a restart doesn't undo them. */
   store?: LogStore;
+  /** Decision 76: where to send a signed `card.changed` event after each change, and the shared secret. */
+  events?: { url: string; secret: string };
 };
+
+/** Lets a host keep the request alive until the change event is sent. */
+type HandleContext = { waitUntil?: (task: Promise<unknown>) => void };
 
 /** Role switches go here: a stand-in route, not part of the desk contract. */
 export const ROLE_PATH = "/standin/actors";
@@ -25,7 +31,7 @@ function problem(status: number, code: DeskError["problem"]["code"], message: st
   return Response.json({ code, message }, { status });
 }
 
-export function createStandin({ fixture, actors, token, now = Date.now, publicUrl, store }: StandinOptions) {
+export function createStandin({ fixture, actors, token, now = Date.now, publicUrl, store, events }: StandinOptions) {
   if (!token.trim()) throw new Error("Set DESK_TOKEN before starting the stand-in.");
   const expected = Buffer.from(token);
   // While a log replays, the desk's clock reads each write's own time.
@@ -106,7 +112,20 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
   const actorMap = (): ActorMap => ({ ...(typeof actors === "function" ? actors() : actors), ...(log?.actors ?? localRoles) });
   const localRoles: Record<string, string> = {};
 
-  async function handle(request: Request): Promise<Response> {
+  /** Decision 76: tell Steve the card changed. A failed delivery never undoes the write. */
+  function announce(cardId: string, context: HandleContext) {
+    const version = desk.cardVersion(cardId);
+    if (!events || version === undefined) return;
+    const { body, headers } = signedEvent({
+      id: `${cardId}:${version}`, type: "card.changed", card_id: cardId, version, at: new Date(now()).toISOString(),
+    }, events.secret, now());
+    const sent = fetch(events.url, { method: "POST", headers, body })
+      .then((response) => { if (!response.ok) console.warn("Change event", { outcome: response.status }); })
+      .catch(() => console.warn("Change event", { outcome: "unreachable" }));
+    context.waitUntil?.(sent);
+  }
+
+  async function handle(request: Request, context: HandleContext = {}): Promise<Response> {
     // A card's own page is public and shows nothing from the card: the decision lives in Slack.
     const pagePath = new URL(request.url).pathname;
     if (request.method === "GET" && pagePath.startsWith(CARD_PAGE_PATH)) {
@@ -158,22 +177,29 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         }
         if (request.method === "POST" && (operation === "claim" || operation === "release")) {
           const at = now();
-          return Response.json(await record(
+          const before = desk.cardVersion(id);
+          const card = await record(
             (next) => { next.writes.push({ at, actor, person: person.id, card: id, operation, key: null, body: null }); },
             () => desk[operation](person, id),
-          ));
+          );
+          if (card.version !== before) announce(id, context);
+          return Response.json(card);
         }
         if (request.method === "POST" && (operation === "checks" || operation === "decisions" || operation === "actions")) {
           const body: unknown = await request.json().catch(() => undefined);
           if (operation === "checks") return Response.json(desk.checkEdit(person, id, body));
           const key = request.headers.get("idempotency-key");
           const at = now();
-          return Response.json(await record(
+          const before = desk.cardVersion(id);
+          const receipt = await record(
             (next, receipt) => {
               next.writes.push({ at, actor, person: person.id, card: id, operation, key, body, receipt: receipt.id });
             },
             () => desk.write(actor, person, id, operation, key, body),
-          ));
+          );
+          // A repeated key changes nothing, so it announces nothing.
+          if (desk.cardVersion(id) !== before) announce(id, context);
+          return Response.json(receipt);
         }
       }
       return problem(404, "not_found", "This operation was not found.");
@@ -226,6 +252,13 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
   };
 }
 
+/** Decision 76: send change events when both the address and the secret are set. */
+export function standinEvents(url = process.env.DESK_EVENTS_URL, secret = process.env.DESK_EVENTS_SECRET) {
+  url = url?.trim();
+  secret = secret?.trim();
+  return url && secret ? { url, secret } : undefined;
+}
+
 function readActors(): ActorMap {
   let source: string;
   try {
@@ -254,7 +287,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       "../desks/risqpost/fixtures/desk.json", import.meta.url,
     );
     const fixture: Fixture = JSON.parse(readFileSync(source, "utf8"));
-    const standin = createStandin({ fixture, actors: readActors, token, publicUrl: process.env.STANDIN_PUBLIC_URL || undefined });
+    const standin = createStandin({
+      fixture, actors: readActors, token, publicUrl: process.env.STANDIN_PUBLIC_URL || undefined,
+      events: standinEvents(),
+    });
     console.log(`Stand-in desk listening at ${await standin.listen(port)}`);
   } catch {
     console.error("Could not start the stand-in. Check DESK_TOKEN, STANDIN_PORT and STANDIN_FIXTURE.");

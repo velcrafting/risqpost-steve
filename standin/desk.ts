@@ -478,6 +478,10 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     getCard,
     claim,
     release,
+    /** Decision 76: a card's current version, for the change event. Undefined for an unknown card. */
+    cardVersion(id: string) {
+      return cards.get(id)?.summary.version;
+    },
     /** Map P12: every receipt this person may see, at or after `since`, oldest first. */
     listReceipts(person: FixturePerson, since: string | null) {
       const from = since ? Date.parse(since) : NaN;

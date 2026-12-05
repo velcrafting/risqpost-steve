@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -873,6 +873,54 @@
       }
     }
   },
+  "webhooks": {
+    "cardChanged": {
+      "post": {
+        "operationId": "cardChanged",
+        "summary": "A card changed",
+        "description": "Sent to Steve's events address after every accepted write, claim, release or undo, and after any change made outside Steve. Sign `<X-Desk-Timestamp>.<raw body>` with HMAC-SHA256 and the shared events secret, and send `X-Desk-Signature: v1=<hex>`. Steve refuses a signature more than five minutes old. Retry on a 5xx; Steve answers 202 whether or not anyone is watching.",
+        "parameters": [
+          {
+            "name": "X-Desk-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Unix seconds when the desk signed the event."
+          },
+          {
+            "name": "X-Desk-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^v1=[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardChanged"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted."
+          },
+          "401": {
+            "description": "The signature is missing, wrong or too old."
+          }
+        }
+      }
+    }
+  },
   "components": {
     "securitySchemes": {
       "service": {
@@ -1427,6 +1475,43 @@
             "type": "string",
             "format": "date-time",
             "description": "When the claim lapses unless renewed."
+          }
+        }
+      },
+      "CardChanged": {
+        "type": "object",
+        "description": "Decision 76: the desk sends this to Steve when anything Steve shows about a card changes. It carries nothing from the card: Steve reads the card again as each person.",
+        "required": [
+          "id",
+          "type",
+          "card_id",
+          "version",
+          "at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique per change, so a redelivery is ignored. The card id and new version together are enough."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "card.changed"
+            ]
+          },
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "description": "The card's version after the change."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

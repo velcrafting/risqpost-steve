@@ -147,6 +147,15 @@ working while your computer sleeps. The walkthroughs below work the same way.
    switch then changes the hosted desk. Card links are
    `https://<domain>/eve/v1/desk/cards/<id>`. Digests also go out on Steve's schedule.
 
+### Change events (decision 76)
+
+Set `DESK_EVENTS_URL=https://<domain>/eve/v1/desk-events` and a new random
+`DESK_EVENTS_SECRET` (sensitive) for Production, then redeploy. The hosted
+desk then posts a signed `card.changed` event after each change. In a DM or
+thread, ask Steve "tell me when c-101 changes"; act on that card as another
+role, and Steve says where it stands now in the same thread. Subscriptions
+need the deployed agent: a local `eve dev` accepts events but has no watchers.
+
 ## risqpost desk
 
 1. **Digest.** Switch to `p-reviewer` and send a digest. Look for one DM with
