@@ -137,8 +137,8 @@ test("describeChange names a hold, a claim and the desk's note", () => {
     id: "c-9", title: "T", version: "4", state: "waiting", allowed: [], history_note: "Sent back.", held_reason: "Legal hold.",
     claimed_by: { person: { id: "p", display_name: "Ilya Brandt" }, until: "2026-12-02T14:17:00.000Z" },
   } as unknown as Card;
-  assert.equal(describeChange(card).split("\n").slice(0, 3).join("\n"),
-    'The desk changed card c-9 ("T"), now version 4. It is on hold (Legal hold.).\nDesk note: Sent back.\nIlya Brandt is working on it until 2026-12-02T14:17:00.000Z.');
+  assert.equal(describeChange(card, Date.parse("2026-12-02T14:02:00.000Z")).split("\n").slice(0, 3).join("\n"),
+    'The desk changed card c-9 ("T"), now version 4. It is on hold (Legal hold.).\nDesk note: Sent back.\nIlya Brandt is working on it for the next 15 minutes.');
 });
 
 test("the stand-in signs one event per change, and nothing for a repeat or a refusal", async t => {
