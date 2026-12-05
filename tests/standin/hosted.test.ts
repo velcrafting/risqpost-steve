@@ -113,3 +113,21 @@ test("the hosted actor map comes from STANDIN_ACTORS as JSON", () => {
   assert.deepEqual(hostedActors(JSON.stringify(actors)), actors);
   assert.throws(() => hostedActors('["p-reviewer"]'), /STANDIN_ACTORS/);
 });
+
+test("claims and undos survive a restart (decision 75)", async () => {
+  const store = memoryStore();
+  const clock = { now: start };
+  const first = instance(store, clock);
+  const claimed = (await first.call("POST", "/v1/cards/c-102/claim", reviewer)).body as Card;
+  assert.equal(claimed.claimed_by?.person.id, "p-reviewer");
+  const sent = (await first.call("POST", "/v1/cards/c-101/decisions", reviewer, decide("1", "undo-after-restart").body, "undo-after-restart")).body as Receipt;
+
+  const second = instance(store, clock);
+  assert.equal(((await second.call("GET", "/v1/cards/c-102", reviewer)).body as Card).claimed_by?.person.id, "p-reviewer");
+  const { version } = (await second.call("GET", "/v1/cards/c-101", reviewer)).body as Card;
+  const undone = await second.call("POST", "/v1/cards/c-101/actions", reviewer, { version, action: "undo", receipt_id: sent.id }, "undo-restart-1");
+  assert.equal((undone.body as Receipt).outcome, "undone");
+
+  const third = instance(store, clock);
+  assert.equal(((await third.call("GET", "/v1/cards/c-101", reviewer)).body as Card).state, "waiting");
+});

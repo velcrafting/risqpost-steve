@@ -47,7 +47,8 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       replayClock = write.at;
       replayId = write.receipt;
       try {
-        fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
+        if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card);
+        else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
       } catch {
         // The fixture changed since this write; skip it.
       }
@@ -145,13 +146,20 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       if (request.method === "GET" && path === "/v1/links") {
         return Response.json(desk.resolveLink(person, query.get("url")));
       }
-      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity))?$/.exec(path);
+      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release))?$/.exec(path);
       if (card) {
         const id = decodeURIComponent(card[1]);
         const operation = card[2];
         if (request.method === "GET") {
           if (!operation) return Response.json(desk.getCard(person, id));
           if (operation === "activity") return Response.json({ receipts: desk.listActivity(person, id) });
+        }
+        if (request.method === "POST" && (operation === "claim" || operation === "release")) {
+          const at = now();
+          return Response.json(await record(
+            (next) => { next.writes.push({ at, actor, person: person.id, card: id, operation, key: null, body: null }); },
+            () => desk[operation](person, id),
+          ));
         }
         if (request.method === "POST" && (operation === "checks" || operation === "decisions" || operation === "actions")) {
           const body: unknown = await request.json().catch(() => undefined);

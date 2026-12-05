@@ -96,13 +96,13 @@ test("waiting cards sort urgent first and due times are relative to startup", as
   ]);
   const review = await getCard("c-101");
   assert.equal(review.group, fixture.groups[1].label);
-  assert.deepEqual(review.allowed, ["decide", "edit", "hold", "skip", "escalate"]);
+  assert.deepEqual(review.allowed, ["decide", "edit", "hold", "skip", "escalate", "claim"]);
   assert.deepEqual(review.escalation_reasons, [
     { id: "r-legal", label: "Needs a legal view" },
     { id: "r-lead", label: "Needs the team lead" },
   ]);
   assert.deepEqual((await getCard("c-101", legal)).allowed, []);
-  assert.deepEqual((await getCard("c-201", owner)).allowed, ["decide", "edit", "hold", "skip"]);
+  assert.deepEqual((await getCard("c-201", owner)).allowed, ["decide", "edit", "hold", "skip", "claim"]);
 });
 
 test("digests count waiting and urgent cards once per mapped person", async () => {
@@ -209,7 +209,7 @@ test("escalation validates its reason, grants limited actions, and activity pres
   assert.deepEqual((await waitingFor(legal)).map(({ id }) => id), ["c-102"]);
   assert.deepEqual((await waitingFor(reviewer)).map(({ id }) => id), ["c-101", "c-103"]);
   const forwarded = await getCard("c-102", legal);
-  assert.deepEqual(forwarded.allowed, ["decide", "hold", "skip"]);
+  assert.deepEqual(forwarded.allowed, ["decide", "hold", "skip", "claim"]);
   assert.match(forwarded.history_note ?? "", /Mara Quill.*Needs a legal view/);
   const denied = await call<Problem>("POST", `${card("c-102")}/decisions`, 403, {
     actor: legal, key: "legal-edit-c102", body: { version: "2", text: "Thanks for your patience." },

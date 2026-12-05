@@ -5,7 +5,7 @@ import { slackChannel } from "eve/channels/slack";
 import formsChannel, { FORMS_ROUTE, verifySlackSignature } from "../../agent/channels/slack-forms.ts";
 import { CARD_ACTIONS, handleCardAction } from "../../agent/lib/card-actions.ts";
 import { startEdit } from "../../agent/lib/edit-handoff.ts";
-import { decodeFormMeta, drawEditForm, EDIT_FORM, handleEditSubmission } from "../../agent/lib/edit-form.ts";
+import { decodeFormMeta, drawEditForm, EDIT_FORM, handleEditClosed, handleEditSubmission, isEditClosed } from "../../agent/lib/edit-form.ts";
 import type { Receipt } from "../../agent/lib/desk-types.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import type { Fixture } from "../../standin/desk.ts";
@@ -152,11 +152,14 @@ test("with the form on, Edit in a DM opens Steve's form; without it, the convers
     await Promise.all(pending);
   };
   await click("trigger-1");
-  assert.equal(fake.calls.length, 1);
-  assert.equal(fake.calls[0].method, "views.open");
+  // Decision 75: opening the form claims the card; the form carries the claimed version,
+  // and the card redraws to say who is working on it.
+  assert.deepEqual(fake.calls.map(call => call.method), ["views.open", "chat.update"]);
   const view = JSON.parse(String(fake.calls[0].body.view));
   assert.equal(view.callback_id, EDIT_FORM.callbackId);
-  assert.deepEqual(decodeFormMeta(view.private_metadata), meta);
+  assert.equal(view.notify_on_close, true);
+  assert.deepEqual(decodeFormMeta(view.private_metadata), { ...meta, version: "2" });
+  assert.match(JSON.stringify(fake.calls[1].body), /You're working on this until/);
   assert.deepEqual(sent, []);
   // Without a trigger the form can't open; the conversation lane takes the edit.
   await click();
@@ -195,4 +198,29 @@ test("the form route answers its own form and passes everything else to eve's Sl
   assert.equal((await answered.json()).response_action, "errors");
   assert.equal(forwarded.length, 1);
   assert.deepEqual(await activity("c-103"), []);
+});
+
+test("decision 75: cancelling the form releases the claim and redraws the card", async t => {
+  const { slackCalls, request } = setup(t);
+  const desk = (path: string) => fetch(`${deskOrigin}${path}`, {
+    method: "POST", headers: { Authorization: `Bearer ${credential}`, "X-Desk-Actor": reviewer },
+  }).then(response => response.json());
+  const claimed = await desk("/v1/cards/c-103/claim");
+  assert.equal(claimed.claimed_by.person.id, "p-reviewer");
+
+  const closed = {
+    type: "view_closed",
+    user: { id: "UREVIEW", team_id: "TTEST" },
+    view: { callback_id: EDIT_FORM.callbackId, private_metadata: drawEditForm(fixture.cards[2] as never, { ...meta, version: claimed.version }).private_metadata },
+  };
+  assert.equal(isEditClosed(closed), true);
+  const tasks: Promise<unknown>[] = [];
+  handleEditClosed(closed, { waitUntil: task => tasks.push(task), request });
+  await Promise.all(tasks);
+
+  const card = await fetch(`${deskOrigin}/v1/cards/c-103`, {
+    headers: { Authorization: `Bearer ${credential}`, "X-Desk-Actor": reviewer },
+  }).then(response => response.json());
+  assert.equal(card.claimed_by, undefined);
+  assert.deepEqual(slackCalls.map(call => [call.method, call.body.ts]), [["chat.update", cardTs]]);
 });

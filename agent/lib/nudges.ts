@@ -47,7 +47,8 @@ export async function sendNudges(now: Date, deps: { desk?: NudgeDesk; slackFetch
       const actor = actorFromPrincipal(principal);
       if (!actor) throw new Error("Invalid Slack identity.");
       const { cards } = await client.listWaiting(actor);
-      const due = dueInWindow(cards, now);
+      // Decision 75: a card on hold has nothing to do, so it earns no nudge.
+      const due = dueInWindow(cards.filter(card => !card.held_reason?.trim()), now);
       if (!due.length) continue;
       await sendDirectMessage(actor.split(":")[2], drawNudge(due), deps.slackFetch);
       sent++;

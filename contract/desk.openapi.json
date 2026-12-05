@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -388,7 +388,7 @@
     "/v1/cards/{cardId}/actions": {
       "post": {
         "operationId": "actOnCard",
-        "summary": "Hold, skip or escalate a card",
+        "summary": "Hold, skip, escalate, decline or undo",
         "parameters": [
           {
             "name": "cardId",
@@ -482,7 +482,145 @@
             }
           },
           "422": {
-            "description": "`invalid_reason`: escalate needs a `reason_id` from the card's list.",
+            "description": "`invalid_reason`: escalate needs a `reason_id` from the card's list. `invalid_request`: undo needs a `receipt_id` this person may still undo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{cardId}/claim": {
+      "post": {
+        "operationId": "claimCard",
+        "summary": "Start working on a card",
+        "description": "Claim the card for this person, or renew their claim. Claiming changes the card's version. A claim lapses at its `until`.",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card as this person now sees it, with its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not claim or release it now, for example because someone else holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such card, or this person may not see it. The two cases are not told apart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cards/{cardId}/release": {
+      "post": {
+        "operationId": "releaseCard",
+        "summary": "Stop working on a card",
+        "description": "Release this person's claim. A decision or action releases it too.",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card as this person now sees it, with its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Card"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not claim or release it now, for example because someone else holds it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such card, or this person may not see it. The two cases are not told apart.",
             "content": {
               "application/json": {
                 "schema": {
@@ -849,6 +987,13 @@
           },
           "version": {
             "type": "string"
+          },
+          "held_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why nobody can act on this card now, in the desk's own words, such as a legal hold. While it is set, `allowed` is empty and Steve shows the card read-only."
           }
         }
       },
@@ -916,6 +1061,13 @@
           "version": {
             "type": "string",
             "description": "Send it back with every write. A write on an old version is refused as `stale`."
+          },
+          "held_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why nobody can act on this card now, in the desk's own words, such as a legal hold. While it is set, `allowed` is empty and Steve shows the card read-only."
           },
           "state": {
             "type": "string",
@@ -999,7 +1151,10 @@
                 "edit",
                 "hold",
                 "skip",
-                "escalate"
+                "escalate",
+                "claim",
+                "release",
+                "decline"
               ]
             }
           },
@@ -1036,6 +1191,17 @@
             ],
             "format": "uri",
             "description": "The desk's own page for this card, if it has one. Steve unfurls it when shared."
+          },
+          "claimed_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Claim"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is working on the card now, if anyone."
           }
         }
       },
@@ -1123,12 +1289,18 @@
             "enum": [
               "hold",
               "skip",
-              "escalate"
+              "escalate",
+              "decline",
+              "undo"
             ]
           },
           "reason_id": {
             "type": "string",
             "description": "Required for `escalate` when the card lists reasons."
+          },
+          "receipt_id": {
+            "type": "string",
+            "description": "Required for `undo`: the receipt to undo. Only its actor may undo it, before its `undo_until`."
           }
         }
       },
@@ -1157,7 +1329,9 @@
               "decide",
               "hold",
               "skip",
-              "escalate"
+              "escalate",
+              "decline",
+              "undo"
             ]
           },
           "outcome": {
@@ -1167,7 +1341,9 @@
               "awaiting_approval",
               "held",
               "skipped",
-              "escalated"
+              "escalated",
+              "declined",
+              "undone"
             ]
           },
           "actor": {
@@ -1191,6 +1367,14 @@
               }
             ],
             "description": "Who the card now waits on, if anyone."
+          },
+          "undo_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when the person who acted may undo this with the `undo` action. Absent or null: it can't be undone."
           }
         }
       },
@@ -1224,6 +1408,25 @@
             "items": {
               "type": "object"
             }
+          }
+        }
+      },
+      "Claim": {
+        "type": "object",
+        "required": [
+          "person",
+          "until"
+        ],
+        "additionalProperties": false,
+        "description": "Someone working on the card now. Until the claim lapses, only they may act on it.",
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the claim lapses unless renewed."
           }
         }
       }

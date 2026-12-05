@@ -9,7 +9,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { defineChannel } from "eve/channels";
-import { handleEditSubmission, isEditSubmission } from "../lib/edit-form.ts";
+import { handleEditClosed, handleEditSubmission, isEditClosed, isEditSubmission } from "../lib/edit-form.ts";
 
 export const FORMS_ROUTE = "/eve/v1/slack-forms";
 const SLACK_ROUTE = "/eve/v1/slack";
@@ -48,6 +48,10 @@ export default defineChannel({
         const payload = readPayload(body);
         if (payload && isEditSubmission(payload)) {
           return Response.json(await handleEditSubmission(payload, { waitUntil }));
+        }
+        if (payload && isEditClosed(payload)) {
+          handleEditClosed(payload, { waitUntil });
+          return new Response(null, { status: 200 });
         }
         // Everything else is eve's: the same bytes and signature, to eve's own Slack route.
         // Behind a proxy or tunnel the request names the public host; STEVE_FORWARD_ORIGIN keeps the hop local.

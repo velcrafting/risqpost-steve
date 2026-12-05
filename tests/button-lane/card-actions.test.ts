@@ -467,3 +467,39 @@ test("Pin pins the digest in the DM; a repeat or a shared conversation gets a pr
   await shared.click({ actionId: DIGEST_ACTIONS.pin, value: "pin", messageTs: digestTs, channelId: "C0SHARED" });
   assert.deepEqual(shared.calls.map(call => call.method), ["chat.postEphemeral"]);
 });
+
+test("decision 75: Undo on the settled line puts the card back, and the claim comes and goes from More", async t => {
+  // The desk's clock and Steve's agree, so the undo deadline is still ahead.
+  t.mock.timers.enable({ apis: ["Date"], now: now + 60_000 });
+  const { requests, activity } = setup(t);
+  const channel = startChannel();
+  const { click, calls } = channel;
+  await click(approve("c-103"));
+  const [undo] = controls(calls[0].body, CARD_ACTIONS.undo);
+  assert.ok(undo, "The settled line offers Undo");
+  const receiptId = (await activity("c-103"))[0].id;
+  assert.equal(decodeCardRef(undo.value)?.receiptId, receiptId);
+
+  assert.equal(await click({ actionId: undo.action_id, value: undo.value }), 200);
+  const receipts = await activity("c-103");
+  assert.deepEqual(receipts.map(({ outcome }) => outcome), ["awaiting_approval", "undone"]);
+  const [, , redraw, line] = calls;
+  assert.equal(redraw.method, "chat.update");
+  assert.equal(controls(redraw.body, CARD_ACTIONS.decide).length, 1, "the card waits on the reviewer again");
+  assert.equal(line.method, "chat.postMessage");
+  assert.equal(line.body.text, receipts[1].summary);
+  // The undo's key names the receipt, so a double click undoes once.
+  const write = requests.filter(request => request.method === "POST").at(-1)!;
+  assert.match(write.headers.get("Idempotency-Key") ?? "", new RegExp(`:${receiptId}$`));
+
+  // A repeated click on the same Undo records nothing more.
+  await click({ actionId: undo.action_id, value: undo.value });
+  assert.equal((await activity("c-103")).length, 2);
+
+  assert.equal(await chooseMore(channel, redraw.body, "claim"), 200);
+  const claimed = calls.at(-1)!;
+  assert.equal(claimed.method, "chat.update");
+  assert.ok(sectionLines(claimed.body).some(text => text.startsWith("✋ You're working on this until")));
+  assert.equal(await chooseMore(channel, claimed.body, "release"), 200);
+  assert.ok(!sectionLines(calls.at(-1)!.body).some(text => text.startsWith("✋")));
+});

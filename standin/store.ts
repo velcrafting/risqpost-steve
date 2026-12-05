@@ -12,11 +12,12 @@ export type LoggedWrite = {
   actor: string;
   person: string;
   card: string;
-  operation: "decisions" | "actions";
+  /** Claims and releases (decision 75) carry no key, body or receipt. */
+  operation: "decisions" | "actions" | "claim" | "release";
   key: string | null;
   body: unknown;
   /** The receipt id the desk gave this write, so a replay gives the same one. */
-  receipt: string;
+  receipt?: string;
 };
 
 export type DeskLog = {

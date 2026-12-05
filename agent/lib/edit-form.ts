@@ -10,7 +10,7 @@
  */
 import { callSlackApi, type SlackHandle, type SlackInteractionAction } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { finishSettle } from "./card-actions.ts";
+import { finishSettle, refreshCard } from "./card-actions.ts";
 import { settledLine } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card } from "./desk-types.ts";
@@ -57,6 +57,8 @@ export function drawEditForm(card: Pick<Card, "title" | "item" | "choices">, met
     title: plain("Edit the answer"),
     submit: plain("Check and approve"),
     close: plain("Cancel"),
+    // Decision 75: Slack says when the form is cancelled, so Steve releases the card.
+    notify_on_close: true,
     blocks: [
       { type: "section", text: plain(clip(card.title.trim() || "Decision", 3000)) },
       ...(quoted ? [{ type: "context", elements: [plain(clip(quoted, 2000))] }] : []),
@@ -135,6 +137,43 @@ interface Submission {
 
 export const isEditSubmission = (payload: { type?: unknown; view?: { callback_id?: unknown } }) =>
   payload.type === "view_submission" && payload.view?.callback_id === EDIT_FORM.callbackId;
+
+export const isEditClosed = (payload: { type?: unknown; view?: { callback_id?: unknown } }) =>
+  payload.type === "view_closed" && payload.view?.callback_id === EDIT_FORM.callbackId;
+
+/**
+ * Decision 75: the person cancelled the form. Release their claim and redraw
+ * the card, after Slack has its answer. A claim also lapses on its own.
+ */
+export function handleEditClosed(
+  payload: Submission,
+  { waitUntil, request = (operation, body) => callSlackApi({ botToken: undefined, operation, body }) }: {
+    waitUntil: (task: Promise<unknown>) => void;
+    request?: SlackHandle["request"];
+  },
+) {
+  const meta = decodeFormMeta(payload.view?.private_metadata);
+  const userId = typeof payload.user?.id === "string" ? payload.user.id : "";
+  const teamId = typeof payload.user?.team_id === "string" ? payload.user.team_id
+    : typeof payload.team?.id === "string" ? payload.team.id : undefined;
+  if (!meta) return;
+  let actor: string;
+  try {
+    actor = actorFromSlack(teamId, userId);
+  } catch {
+    return;
+  }
+  const slack = { channelId: meta.channelId, threadTs: meta.threadTs, codeChannel: false, teamId, request } as SlackHandle;
+  waitUntil((async () => {
+    try {
+      await desk.releaseCard(actor, meta.cardId);
+      console.info("Edit form", { cardId: meta.cardId, outcome: "released" });
+    } catch (error) {
+      console.info("Edit form", { cardId: meta.cardId, outcome: error instanceof DeskProblem ? error.problem.code : "desk_unavailable" });
+    }
+    await refreshCard(slack, meta.messageTs, actor, meta.cardId, meta.digestTs);
+  })());
+}
 
 /**
  * Check, then file, the person's wording. Slack waits up to 3 seconds for the

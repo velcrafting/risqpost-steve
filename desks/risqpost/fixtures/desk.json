@@ -204,6 +204,30 @@
       ]
     },
     {
+      "id": "c-104",
+      "group": "g-brand",
+      "details": [{ "name": "Route", "value": "Complaints" }, { "name": "Status", "value": "On hold" }],
+      "waiting_on": "p-lead",
+      "priority": "normal",
+      "due_in_minutes": 300,
+      "arrived_minutes_ago": 30,
+      "title": "A complaint that names a pending dispute",
+      "held_reason": "Legal hold: wait for the legal team before anyone answers.",
+      "item": {
+        "text": "I have filed a dispute about my last bill and I want an answer here.",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "The customer names a dispute that is still open.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Acknowledge",
+          "text": "Thank you. We have your message and will reply once we can."
+        }
+      ]
+    },
+    {
       "id": "c-201",
       "group": "g-personal",
       "details": [{ "name": "Route", "value": "Events" }, { "name": "Status", "value": "Awaiting review" }],

@@ -23,6 +23,7 @@ export type CardSummary = {
   "priority": "urgent" | "normal";
   "due_at"?: string | null;
   "version": string;
+  "held_reason"?: string | null;
 };
 
 export type Card = {
@@ -36,6 +37,7 @@ export type Card = {
   "priority": "urgent" | "normal";
   "due_at"?: string | null;
   "version": string;
+  "held_reason"?: string | null;
   "state": "waiting" | "awaiting_approval" | "held" | "done";
   "item": {
     "text": string;
@@ -49,13 +51,14 @@ export type Card = {
     "label"?: string | null;
     "text": string;
   }>;
-  "allowed": Array<"decide" | "edit" | "hold" | "skip" | "escalate">;
+  "allowed": Array<"decide" | "edit" | "hold" | "skip" | "escalate" | "claim" | "release" | "decline">;
   "escalation_reasons": Array<{
     "id": string;
     "label": string;
   }>;
   "history_note"?: string | null;
   "link"?: string | null;
+  "claimed_by"?: Claim | null;
 };
 
 export type CheckResult = {
@@ -79,25 +82,32 @@ export type DecisionRequest = {
 
 export type ActionRequest = {
   "version": string;
-  "action": "hold" | "skip" | "escalate";
+  "action": "hold" | "skip" | "escalate" | "decline" | "undo";
   "reason_id"?: string;
+  "receipt_id"?: string;
 };
 
 export type Receipt = {
   "id": string;
   "card_id": string;
-  "action": "decide" | "hold" | "skip" | "escalate";
-  "outcome": "done" | "awaiting_approval" | "held" | "skipped" | "escalated";
+  "action": "decide" | "hold" | "skip" | "escalate" | "decline" | "undo";
+  "outcome": "done" | "awaiting_approval" | "held" | "skipped" | "escalated" | "declined" | "undone";
   "actor": Person;
   "at": string;
   "summary": string;
   "next"?: Person | null;
+  "undo_until"?: string | null;
 };
 
 export type Problem = {
   "code": "unauthorized" | "unknown_actor" | "refused" | "not_found" | "stale" | "checks_failed" | "invalid_reason" | "invalid_request";
   "message": string;
   "checks"?: Array<Record<string, unknown>>;
+};
+
+export type Claim = {
+  "person": Person;
+  "until": string;
 };
 
 export type ProblemCode = Problem["code"];

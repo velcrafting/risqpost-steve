@@ -8,7 +8,8 @@ import { createStandin } from "../../standin/server.ts";
 import { assertResponse } from "../standin/schema.ts";
 
 test("both desks use the same fixture fields", () => {
-  const shape = (object: object) => Object.keys(object).sort();
+  // held_reason is optional: only a card on hold carries it (decision 75).
+  const shape = (object: object) => Object.keys(object).filter(key => key !== "held_reason").sort();
   const shapes = (entries: object[]) => new Set(entries.map(entry => shape(entry).join(",")));
   assert.deepEqual(shape(invoices), shape(risqpost));
   assert.deepEqual(shape(invoices.desk), shape(risqpost.desk));

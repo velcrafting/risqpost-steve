@@ -22,6 +22,8 @@ const ACTIONS: Record<Receipt["outcome"], string> = {
   held: "Held",
   skipped: "Skipped",
   escalated: "Escalated",
+  declined: "Declined",
+  undone: "Undone",
 };
 
 /** The canvas body: one heading per UTC day, newest day first, one line per receipt. */

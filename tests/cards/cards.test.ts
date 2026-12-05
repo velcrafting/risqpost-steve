@@ -372,3 +372,52 @@ test("a card shows the desk's details in the grid, after Due and Group", () => {
   const shown = cardLines(drawCard({ ...card, details }, now));
   assert.deepEqual(shown.slice(4, 7), ["*Group*\nWorkshop", "*Team*\nBench", "*Need*\nQuote"]);
 });
+
+test("decision 75: a card on hold says why and offers no action", () => {
+  const held = drawCard({ ...card, allowed: [], held_reason: "Legal hold: wait for the legal team." }, now);
+  assert.equal(cardLines(held)[0], "🔴 *Urgent* · ⏸️ On hold: Legal hold: wait for the legal team.");
+  assert.deepEqual(cardControls(held).map(control => control.action_id), [CARD_ACTIONS.more + ".why"]);
+});
+
+test("decision 75: a claim says who is working on the card, and More offers claim or release", () => {
+  const until = "2026-12-02T12:15:00Z";
+  const mine = drawCard({
+    ...card, allowed: ["decide", "release"], claimed_by: { person: { id: "p-q", display_name: "Reviewer Q" }, until },
+  }, now);
+  assert.ok(cardLines(mine).some(line => line.startsWith("✋ You're working on this until <!date^")));
+  assert.ok(cardControls(mine).some(control => control.action_id === CARD_ACTIONS.more + ".release"));
+
+  const theirs = drawCard({
+    ...card, allowed: [], claimed_by: { person: { id: "p-r", display_name: "Reviewer R" }, until },
+  }, now);
+  assert.equal(cardLines(theirs)[0], "🔴 *Urgent* · Someone else is working on this");
+  assert.ok(cardLines(theirs).some(line => line.startsWith("✋ Reviewer R is working on this until")));
+
+  const free = drawCard({ ...card, allowed: ["decide", "claim"] }, now);
+  assert.ok(cardControls(free).some(control => control.action_id === CARD_ACTIONS.more + ".claim"));
+});
+
+test("decision 75: the approver gets Decline beside the Approve buttons, behind a confirm", () => {
+  const drawn = drawCard({ ...card, state: "awaiting_approval", allowed: ["decide", "decline"] }, now);
+  const ids = cardControls(drawn).map(control => control.action_id);
+  assert.deepEqual(ids, [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.decline, CARD_ACTIONS.more + ".why"]);
+  const first = cardControls(drawn)[2];
+  assert.equal(first.style, "danger");
+  assert.ok(first.confirm);
+  assert.deepEqual(decodeCardRef(first.value!), { cardId: "c-1", version: "2" });
+  assert.equal(cardControls(drawCard(card, now)).some(control => control.action_id === CARD_ACTIONS.decline), false);
+});
+
+test("decision 75: the settled line offers Undo until the desk's deadline, then not", () => {
+  const next = { id: "p-r", display_name: "Reviewer R" };
+  assert.equal(settledLine({ ...receipt, action: "decline", outcome: "declined", next }), "↩️ Declined by you · back with Reviewer R");
+  assert.equal(settledLine({ ...receipt, action: "undo", outcome: "undone" }), "↶ Undone by you");
+  const settled = { id: "c-1", version: "3", title: "Check the quote", state: "done" } as const;
+  const open = drawSettled(settled, "✅ Approved 1 by you", { undo: { id: "r-1", undo_until: "2026-12-02T12:05:00Z" }, now });
+  const undo = blockControls(open.blocks).find(control => control.action_id === CARD_ACTIONS.undo);
+  assert.ok(undo);
+  assert.deepEqual(decodeCardRef(undo.value!), { cardId: "c-1", version: "3", receiptId: "r-1" });
+  const late = drawSettled(settled, "✅ Approved 1 by you", { undo: { id: "r-1", undo_until: "2026-12-02T11:59:00Z" }, now });
+  assert.deepEqual(blockControls(late.blocks).map(control => control.action_id), [CARD_ACTIONS.receipt]);
+  assert.equal(drawSettled(settled, "✅ Approved 1 by you", { undo: { id: "r-1" }, now }).blocks.length, 1);
+});

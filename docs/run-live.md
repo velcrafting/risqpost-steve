@@ -181,6 +181,13 @@ working while your computer sleeps. The walkthroughs below work the same way.
 6. **Receipt.** In the card threads, check that each recorded action produced
    one receipt line with the acting fixture person's name, the action and the
    UTC time. The refused action and failed edit check produced no receipt.
+7. **Undo, decline, claim and hold (decision 75).** Approve a card and click
+   **Undo** on its one line within 5 minutes: the card comes back with its
+   buttons. As `p-approver`, open a card sent for approval and click
+   **Decline**: it goes back to the reviewer. Click **Edit** and check the card
+   says you're working on it; cancel the form and the line goes. As `p-lead`,
+   open the complaint on a legal hold (`c-104`) with `/steve`: it shows the
+   reason and no buttons.
 
 ## Invoices desk
 

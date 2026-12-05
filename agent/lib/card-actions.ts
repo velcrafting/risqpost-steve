@@ -28,6 +28,10 @@ export const CARD_ACTIONS = {
   menu: "steve.card.menu",
   /** On a settled card: show the card's record privately. */
   receipt: "steve.card.receipt",
+  /** Decision 75: the second approver sends the decision back. */
+  decline: "steve.card.decline",
+  /** Decision 75: on a settled card, undo the person's own last action. */
+  undo: "steve.card.undo",
 } as const;
 
 /** Buttons on the digest itself, apart from Open. */
@@ -61,8 +65,8 @@ export async function handleDigestAction(action: SlackInteractionAction, { slack
 }
 
 /** What an option in the ⋯ menu does. */
-export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate";
-const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate"];
+export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate" | "claim" | "release";
+const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate", "claim", "release"];
 
 export interface CardRef {
   cardId: string;
@@ -76,6 +80,8 @@ export interface CardRef {
   cardTs?: string;
   /** The digest message the card was opened from, in the same DM: ticked ✅ once nothing waits. */
   digestTs?: string;
+  /** For `undo`: the receipt to undo. */
+  receiptId?: string;
 }
 
 export interface MoreRef {
@@ -99,6 +105,7 @@ export function decodeCardRef(value: string | undefined): CardRef | null {
     if (typeof ref?.cardId !== "string" || !ref.cardId || typeof ref.version !== "string") return null;
     if (ref.choiceId !== undefined && typeof ref.choiceId !== "string") return null;
     if (ref.reasonId !== undefined && typeof ref.reasonId !== "string") return null;
+    if (ref.receiptId !== undefined && typeof ref.receiptId !== "string") return null;
     if (ref.cardTs !== undefined && (typeof ref.cardTs !== "string" || !SLACK_TS.test(ref.cardTs))) return null;
     if (ref.digestTs !== undefined && (typeof ref.digestTs !== "string" || !SLACK_TS.test(ref.digestTs))) return null;
     return ref as CardRef;
@@ -149,7 +156,7 @@ async function deleteEphemeral(responseUrl: string | undefined) {
 const unavailable = "This card is no longer available to you.";
 const cannotReach = "Steve could not reach the desk.";
 
-async function refreshCard(slack: SlackHandle, messageTs: string, actor: string, cardId: string, digestTs?: string) {
+export async function refreshCard(slack: SlackHandle, messageTs: string, actor: string, cardId: string, digestTs?: string) {
   try {
     const card = await desk.getCard(actor, cardId);
     return await updateMessage(slack, messageTs, drawCard(card, new Date(), { digestTs })) ? "updated" : "failed";
@@ -176,7 +183,7 @@ export async function handleCardAction(
   if (!clicked) return false;
 
   const { user: { id: userId } } = action;
-  let kind: Exclude<keyof typeof CARD_ACTIONS, "more"> | "why" | "original" | "pick";
+  let kind: Exclude<keyof typeof CARD_ACTIONS, "more"> | "why" | "original" | "pick" | "claim" | "release";
   let ref: CardRef | null;
   if (clicked === "more") {
     const more = decodeMoreRef(action.selectedOptionValue ?? action.value);
@@ -192,11 +199,11 @@ export async function handleCardAction(
   // A pick in the private reason picker redraws the card it came from.
   const messageTs = ref?.cardTs ?? action.messageTs;
   if (!ref || !messageTs || (kind === "decide" && ref.choiceId === undefined) ||
-      (kind === "escalate" && ref.reasonId === undefined)) {
+      (kind === "escalate" && ref.reasonId === undefined) || (kind === "undo" && ref.receiptId === undefined)) {
     console.warn("Ignored invalid card click");
     return true;
   }
-  const { cardId, version, choiceId, reasonId, digestTs } = ref;
+  const { cardId, version, choiceId, reasonId, receiptId, digestTs } = ref;
   if (kind === "original") return true; // Slack opens the link; nothing to record.
   // A button in the private More menu or reason picker: that menu has done its job.
   if (ref.cardTs) await deleteEphemeral(action.responseUrl);
@@ -246,6 +253,23 @@ export async function handleCardAction(
     return true;
   }
 
+  if (kind === "claim" || kind === "release") {
+    // Decision 75: start or stop working on the card. The card redraws with its new version.
+    try {
+      const card = kind === "claim" ? await desk.claimCard(actor, cardId) : await desk.releaseCard(actor, cardId);
+      await updateMessage(slack, messageTs, drawCard(card, new Date(), { digestTs }));
+      logOutcome(kind === "claim" ? "claimed" : "released");
+    } catch (error) {
+      const problem = error instanceof DeskProblem ? error.problem : undefined;
+      if (problem?.code === "not_found") await updateMessage(slack, messageTs, drawRefusal(unavailable));
+      else await refreshCard(slack, messageTs, actor, cardId, digestTs);
+      logOutcome(problem?.code ?? "desk_unavailable");
+      await tellClicker(problem?.code === "refused" || problem?.code === "not_found" ? (problem.code === "refused" ? problem.message : unavailable)
+        : `${cannotReach} Nothing was recorded.`);
+    }
+    return true;
+  }
+
   if (kind === "why" || kind === "pick" || kind === "menu") {
     try {
       const card = await desk.getCard(actor, cardId);
@@ -290,6 +314,15 @@ export async function handleCardAction(
       return true;
     }
     const key = `${action.actionId}:${cardId}:${version}:${userId}`;
+    if (kind === "undo") {
+      // The settled line carries the card's version from just after the action, so a
+      // repeated click repeats the same request and the desk records it once.
+      receipt = await desk.actOnCard(actor, cardId, { version, action: "undo", receipt_id: receiptId }, `${key}:${receiptId}`);
+      logOutcome(receipt.outcome);
+      await refreshCard(slack, messageTs, actor, cardId, digestTs);
+      await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
+      return true;
+    }
     receipt = kind === "decide"
       ? await desk.decideCard(actor, cardId, { version, choice_id: choiceId! }, key)
       : await desk.actOnCard(actor, cardId, {
@@ -302,6 +335,12 @@ export async function handleCardAction(
       case "refused":
       case "unknown_actor":
         message = problem.message;
+        break;
+      case "invalid_request":
+        // An undo after its deadline: the desk says so in its own words.
+        message = kind === "undo" ? problem.message : `${cannotReach} Nothing was recorded.`;
+        // The settled line redraws without its Undo button.
+        if (kind === "undo") await refreshCard(slack, messageTs, actor, cardId, digestTs);
         break;
       case "not_found":
         message = unavailable;
@@ -350,7 +389,7 @@ export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, 
   } catch {
     // The card may be out of this person's sight now; the line still records the action.
   }
-  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line);
+  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line, { undo: receipt });
   const refresh = await updateMessage(slack, messageTs, settled) ? "updated" : "failed";
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
   const sent = await sendInThread(slack, threadTs, drawReceipt({ ...receipt, next: null }));

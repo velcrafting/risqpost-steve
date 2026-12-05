@@ -162,9 +162,9 @@ export function drawDigest(digest: Digest, cards: CardSummary[], now: Date, { pi
     rawCell("#"), rawCell("Decision"), rawCell("Due, in your local time"),
     ...(groups ? [rawCell("Group")] : []), ...names.map(name => rawCell(cut(literal(name), 40))),
   ]];
-  for (const [index, { title, group, priority, due_at, details }] of shown.entries()) {
+  for (const [index, { title, group, priority, due_at, details, held_reason }] of shown.entries()) {
     const facts = detailsOf({ details });
-    const name = cut(title.trim() ? title : "Decision", 150);
+    const name = `${held_reason?.trim() ? "⏸️ " : ""}${cut(title.trim() ? title : "Decision", 150)}`;
     rows.push([
       rawCell(String(index + 1)),
       richText({ type: "rich_text_section", elements: [
@@ -227,6 +227,8 @@ export function settledLine(receipt: Receipt, choiceNumber?: number): string {
     case "held": return "⏸️ Held by you";
     case "skipped": return "⏭️ Skipped by you";
     case "escalated": return `↗️ Escalated by you${next}`;
+    case "declined": return `↩️ Declined by you${next ? next.replace("now with", "back with") : ""}`;
+    case "undone": return "↶ Undone by you";
   }
 }
 
@@ -234,21 +236,29 @@ export function settledLine(receipt: Receipt, choiceNumber?: number): string {
  * A settled card shrinks to one line and a View receipt button. With no
  * receipt (a card opened after it was settled) the line says the state.
  */
-export function drawSettled(card: Pick<DeskCard, "id" | "version" | "title" | "state">, line?: string): Drawn {
+export function drawSettled(
+  card: Pick<DeskCard, "id" | "version" | "title" | "state">, line?: string,
+  { undo, now = new Date() }: { undo?: Pick<Receipt, "id" | "undo_until">; now?: Date } = {},
+): Drawn {
   const title = card.title.trim() ? card.title : "Decision";
   const status = line ?? (card.state === "held" ? "⏸️ Held" : card.state === "done" ? "✅ Done" : "📨 With someone else");
   const text = `${status} · ${literal(title)}`;
-  return {
-    blocks: [{
-      type: "section",
-      text: { type: "plain_text", text: cut(text, 3000), emoji: true },
-      accessory: {
-        type: "button", action_id: CARD_ACTIONS.receipt, text: plain("View receipt"),
-        value: encodeCardRef({ cardId: card.id, version: card.version }),
-      },
-    }],
-    fallbackText: escapeSlack(text),
-  };
+  const blocks: SlackBlock[] = [{
+    type: "section",
+    text: { type: "plain_text", text: cut(text, 3000), emoji: true },
+    accessory: {
+      type: "button", action_id: CARD_ACTIONS.receipt, text: plain("View receipt"),
+      value: encodeCardRef({ cardId: card.id, version: card.version }),
+    },
+  }];
+  // Decision 75: the person who acted may undo it until the desk's deadline. The desk refuses a late click.
+  if (undo?.undo_until && Date.parse(undo.undo_until) > now.getTime()) {
+    blocks.push({ type: "actions", elements: [{
+      type: "button", action_id: CARD_ACTIONS.undo, text: plain("Undo"),
+      value: encodeCardRef({ cardId: card.id, version: card.version, receiptId: undo.id }),
+    }] }, context(`You can undo this until ${localTime(undo.undo_until)}.`));
+  }
+  return { blocks, fallbackText: escapeSlack(text) };
 }
 
 /** The card's record, one line per action, shown only to the person who asked. */
@@ -266,6 +276,8 @@ const moreLabels: Record<MoreAction, string> = {
   hold: "Hold",
   skip: "Skip",
   escalate: "Escalate…",
+  claim: "I'm on it",
+  release: "Release",
 };
 
 /** The confirm dialog on an Approve button. */
@@ -322,6 +334,8 @@ function embedButtons(card: DeskCard, digestTs?: string): unknown[] {
   if (card.allowed.includes("hold")) more.push("hold");
   if (card.allowed.includes("skip")) more.push("skip");
   if (card.allowed.includes("escalate") && card.escalation_reasons.length) more.push("escalate");
+  if (card.allowed.includes("release")) more.push("release");
+  else if (card.allowed.includes("claim")) more.push("claim");
   for (const action of more) {
     buttons.push({
       type: "button",
@@ -347,6 +361,8 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
   if (card.allowed.includes("hold")) options.push("hold");
   if (card.allowed.includes("skip")) options.push("skip");
   if (card.allowed.includes("escalate") && card.escalation_reasons.length) options.push("escalate");
+  if (card.allowed.includes("release")) options.push("release");
+  else if (card.allowed.includes("claim")) options.push("claim");
   return {
     blocks: [{ type: "actions", elements: options.map(action => ({
       type: "button",
@@ -391,6 +407,8 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
   const bar = timeUsedBar(card.item.at, card.due_at, now);
   if (bar) embed.push(context(bar));
   if (card.history_note) embed.push(context(escapeSlack(card.history_note)));
+  const claim = claimLine(card);
+  if (claim) embed.push(context(claim));
 
   const answers: SlackBlock[] = [];
   const decide = card.allowed.includes("decide");
@@ -411,16 +429,42 @@ export function drawCard(card: DeskCard, now: Date, { digestTs }: { digestTs?: s
       } }),
     });
   }
-  answers.push({ type: "actions", elements: embedButtons(card, digestTs) });
+  const buttons = embedButtons(card, digestTs);
+  if (card.allowed.includes("decline")) {
+    // Decision 75: the second approver may send the decision back to the person who sent it.
+    buttons.unshift({
+      type: "button", action_id: CARD_ACTIONS.decline, text: plain("Decline"), style: "danger",
+      value: encodeCardRef(ref),
+      confirm: {
+        title: plain("Decline this decision?"),
+        text: plain("It goes back to the person who sent it, with the drafted answers."),
+        confirm: plain("Decline"), deny: plain("Not yet"),
+      },
+    });
+  }
+  answers.push({ type: "actions", elements: buttons });
 
   // A line above the embed, so Slack shows it instead of the plain-text fallback.
-  const waitingOn = !card.allowed.length ? "Waiting on someone else"
+  const waitingOn = card.held_reason?.trim() ? `⏸️ On hold: ${escapeSlack(cut(card.held_reason.trim(), 200))}`
+    : !card.allowed.length ? (card.claimed_by ? "Someone else is working on this" : "Waiting on someone else")
     : card.state === "awaiting_approval" ? "Waiting for your approval" : "Waiting for you";
   return {
     blocks: [context(`${card.priority === "urgent" ? "🔴 *Urgent* · " : ""}${waitingOn}`)],
     attachments: [{ color, blocks: embed }, { color, blocks: answers }],
     fallbackText: `${escapeSlack(title)}\n${statusFallback(card.priority, card.due_at, now)}`,
   };
+}
+
+/**
+ * Decision 75: who is working on the card. The desk lists `release` only for
+ * the person holding the claim, so that is how Steve knows it is them.
+ */
+function claimLine(card: DeskCard): string | undefined {
+  if (!card.claimed_by) return undefined;
+  const until = localTime(card.claimed_by.until);
+  return card.allowed.includes("release")
+    ? `✋ You're working on this until ${until}.`
+    : `✋ ${escapeSlack(card.claimed_by.person.display_name)} is working on this until ${until}.`;
 }
 
 /** The reason picker that "Escalate…" opens, privately, under the card. */
