@@ -14,6 +14,7 @@ import type {
 import { actorFromSlack } from "./actor.ts";
 import { finishSettle, refreshCard } from "./card-actions.ts";
 import { settledLine } from "./cards.ts";
+import { addPlace, removePlace } from "./card-trail.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card } from "./desk-types.ts";
 import { isDirectMessage } from "./slack-post.ts";
@@ -202,6 +203,7 @@ export async function handleEditSubmission(
     return formError("Steve could not verify your Slack identity. Nothing was recorded.");
   }
 
+  let placeRemoved = false;
   try {
     const result = await desk.checkEdit(actor, meta.cardId, text);
     if (!result.ok) {
@@ -210,6 +212,9 @@ export async function handleEditSubmission(
       return formError(failed.length ? failed.join("\n") : "The desk did not accept this wording.");
     }
     const key = `${EDIT_FORM.callbackId}:${meta.cardId}:${meta.version}:${userId}:${hash(text)}`;
+    // Decision 79: the card message is about to settle, so a change event must not redraw it.
+    await removePlace(meta.cardId, { channel: meta.channelId, ts: meta.messageTs });
+    placeRemoved = true;
     const receipt = await desk.decideCard(actor, meta.cardId, { version: meta.version, text }, key);
     log(receipt.outcome);
     const slack: SlackHandle = {
@@ -225,6 +230,9 @@ export async function handleEditSubmission(
   } catch (error) {
     const problem = error instanceof DeskProblem ? error.problem : undefined;
     log(problem?.code ?? "desk_unavailable");
+    if (placeRemoved && problem?.code !== "not_found") {
+      await addPlace(meta.cardId, { channel: meta.channelId, ts: meta.messageTs, actor, ...(meta.digestTs && { digestTs: meta.digestTs }) });
+    }
     switch (problem?.code) {
       case "refused":
       case "unknown_actor":

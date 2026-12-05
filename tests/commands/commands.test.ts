@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseTypedTime } from "../../agent/lib/commands.ts";
+import { NOT_THAT_STEVE, notThatSteve, parseTypedTime } from "../../agent/lib/commands.ts";
 import { blockLines } from "../support/blocks.ts";
 import { cardStrings, startSteve } from "../support/harness.ts";
 
@@ -132,4 +132,18 @@ test("/steve bookmark explains what to do when Steve isn't in the conversation o
   assert.match(unset, /SLACK_APP_ID/);
   // Without an app ID, Steve doesn't call Slack at all.
   assert.equal(steve.calls.filter(call => call.method === "bookmarks.add").length, 1);
+});
+
+test("decision 78: /steve steve answers the room with a St. Eve line, and names no real person", async t => {
+  const steve = await startSteve(t);
+  await steve.command("steve");
+  const [reply] = steve.responses;
+  assert.equal(reply.body.response_type, "in_channel");
+  const [line] = blockLines(reply.body.blocks as never);
+  assert.ok(NOT_THAT_STEVE.some(gag => line === `🎩 ${gag}`), String(line));
+  assert.deepEqual(steve.turns, []);
+  // Every line can come up, and an edge pick stays in range.
+  const all = NOT_THAT_STEVE.map((_, i) => blockLines(notThatSteve((i + 0.5) / NOT_THAT_STEVE.length).blocks as never)[0]);
+  assert.equal(new Set(all).size, NOT_THAT_STEVE.length);
+  assert.equal(blockLines(notThatSteve(0.999999).blocks as never)[0], `🎩 ${NOT_THAT_STEVE.at(-1)}`);
 });

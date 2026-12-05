@@ -132,6 +132,18 @@ async function waitingFor(command: SlackSlashCommand, teamId: string, now: Date)
   return drawDigest({ actor, waiting: cards.length, urgent }, cards, now);
 }
 
+/** Decision 78: the easter egg. Ask Steve for "the other Steve". */
+export const NOT_THAT_STEVE = [
+  "Not that Steve. I'm St. Eve, patron saint of cross-functional work. I bring you the decision; you make it.",
+  "You're thinking of another Steve. This one has never given a keynote. He files your approvals, with a receipt.",
+  "Wrong Steve. The others get standing ovations. I get a queue, and I've never missed a deadline in it.",
+  "There are a lot of Steves. Only one reads the rules before he speaks, and he's typing this.",
+  "The other Steve is in a meeting. I'm the one who made that meeting unnecessary.",
+] as const;
+
+export const notThatSteve = (pick = Math.random()) =>
+  note(`🎩 ${NOT_THAT_STEVE[Math.floor(pick * NOT_THAT_STEVE.length) % NOT_THAT_STEVE.length]}`);
+
 export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackSlashCommandContext, now = new Date()) {
   if (command.command !== COMMAND || !command.user?.id) return;
   const [first = "", ...rest] = command.text.trim().split(/\s+/);
@@ -152,6 +164,11 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     }
     const sent = await respondVia(command.responseUrl, drawSharedTime(command.user.id, typed.at), { inChannel: true });
     console.info("Slash command", { verb: "time", sent });
+    return;
+  }
+  if (verb === "steve" || verb === "who") {
+    const sent = await respondVia(command.responseUrl, notThatSteve(), { inChannel: true });
+    console.info("Slash command", { verb: "steve", sent });
     return;
   }
   if (verb === "bookmark") {

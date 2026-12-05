@@ -9,7 +9,8 @@ import {
 } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
-import { isDirectMessage, sendCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
+import { addPlace, caughtUp, follow, removePlace } from "./card-trail.ts";
+import { isDirectMessage, showCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
 
 export const CARD_ACTIONS = {
   /** Open one card from the digest. */
@@ -65,8 +66,8 @@ export async function handleDigestAction(action: SlackInteractionAction, { slack
 }
 
 /** What an option in the ⋯ menu does. */
-export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate" | "claim" | "release";
-const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate", "claim", "release"];
+export type MoreAction = "why" | "original" | "hold" | "skip" | "escalate" | "claim" | "release" | "watch";
+const MORE_ACTIONS: readonly MoreAction[] = ["why", "original", "hold", "skip", "escalate", "claim", "release", "watch"];
 
 export interface CardRef {
   cardId: string;
@@ -183,7 +184,7 @@ export async function handleCardAction(
   if (!clicked) return false;
 
   const { user: { id: userId } } = action;
-  let kind: Exclude<keyof typeof CARD_ACTIONS, "more"> | "why" | "original" | "pick" | "claim" | "release";
+  let kind: Exclude<keyof typeof CARD_ACTIONS, "more"> | "why" | "original" | "pick" | "claim" | "release" | "watch";
   let ref: CardRef | null;
   if (clicked === "more") {
     const more = decodeMoreRef(action.selectedOptionValue ?? action.value);
@@ -253,6 +254,17 @@ export async function handleCardAction(
     return true;
   }
 
+  if (kind === "watch") {
+    // Decision 79: tell this person in the card's thread when it moves.
+    const followed = await follow(cardId, {
+      actor, userId, channel: slack.channelId, threadTs: messageTs, since: new Date().toISOString(),
+    });
+    logOutcome(followed ? "watching" : "watch_failed");
+    if (followed) await sendInThread(slack, messageTs, drawRefusal("🔔 Watching. I'll tell you here when this card moves."));
+    else await tellClicker("Steve could not start watching this card. Try again.");
+    return true;
+  }
+
   if (kind === "claim" || kind === "release") {
     // Decision 75: start or stop working on the card. The card redraws with its new version.
     try {
@@ -294,12 +306,14 @@ export async function handleCardAction(
   }
 
   let receipt: Receipt;
+  let removedPlace = false;
   try {
     if (kind === "open") {
       const card = await desk.getCard(actor, cardId);
       if (!isDirectMessage(slack.channelId)) {
         // Cards go to the person's DM, never to a shared conversation.
         const sent = await sendToDm(slack, userId, drawCard(card, new Date()));
+        if (sent?.ts) await addPlace(cardId, { channel: sent.channel, ts: sent.ts, actor });
         logOutcome(sent ? "opened_in_dm" : "delivery_failed");
         await tellClicker(sent ? "Sent to your DM." : "Steve could not show the card. Try again.");
         return true;
@@ -308,9 +322,11 @@ export async function handleCardAction(
       // carries that message, so Steve can tick it once nothing waits.
       // An Open on a link preview sits on the sharer's own message: nothing to tick there.
       const fromLink = action.actionId === `${CARD_ACTIONS.open}.link`;
-      const sent = await sendCard(slack, drawCard(card, new Date(), fromLink ? {} : { digestTs: action.messageTs }));
-      logOutcome(sent ? "opened" : "delivery_failed");
-      if (!sent) await tellClicker("Steve could not show the card. Try again.");
+      const openedFrom = fromLink ? undefined : action.messageTs;
+      const sent = await showCard(slack, drawCard(card, new Date(), openedFrom ? { digestTs: openedFrom } : {}));
+      if (sent) await addPlace(cardId, { channel: slack.channelId, ts: sent, actor, ...(openedFrom && { digestTs: openedFrom }) });
+      logOutcome(sent !== null ? "opened" : "delivery_failed");
+      if (sent === null) await tellClicker("Steve could not show the card. Try again.");
       return true;
     }
     const key = `${action.actionId}:${cardId}:${version}:${userId}`;
@@ -323,6 +339,9 @@ export async function handleCardAction(
       await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
       return true;
     }
+    // Decision 79: this message is about to settle, so a change event must not redraw it.
+    await removePlace(cardId, { channel: slack.channelId, ts: messageTs });
+    removedPlace = true;
     receipt = kind === "decide"
       ? await desk.decideCard(actor, cardId, { version, choice_id: choiceId! }, key)
       : await desk.actOnCard(actor, cardId, {
@@ -359,6 +378,8 @@ export async function handleCardAction(
       }
     }
     logOutcome(problem?.code ?? "desk_unavailable");
+    // Nothing settled: the card is still shown here, so it keeps its live redraws.
+    if (removedPlace && problem?.code !== "not_found") await addPlace(cardId, { channel: slack.channelId, ts: messageTs, actor, ...(digestTs && { digestTs }) });
     await tellClicker(message);
     return true;
   }
@@ -389,7 +410,14 @@ export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, 
   } catch {
     // The card may be out of this person's sight now; the line still records the action.
   }
-  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line, { undo: receipt });
+  // Decision 79: when the card moves on to someone else, Steve follows it for this person.
+  const passedOn = receipt.outcome === "awaiting_approval" || receipt.outcome === "escalated";
+  const following = passedOn
+    ? Boolean(await follow(cardId, {
+      actor, userId, channel: slack.channelId, threadTs: messageTs, since: receipt.at, seen: [receipt.id], personId: receipt.actor.id,
+    }))
+    : (await caughtUp(cardId, actor, receipt.at, { personId: receipt.actor.id, seen: [receipt.id] }), false);
+  const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line, { undo: receipt, following });
   const refresh = await updateMessage(slack, messageTs, settled) ? "updated" : "failed";
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.
   const sent = await sendInThread(slack, threadTs, drawReceipt({ ...receipt, next: null }));

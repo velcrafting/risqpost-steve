@@ -136,6 +136,7 @@ test("a waiting card is an embed: a colour bar, the item, a grid of facts, then 
     [CARD_ACTIONS.more + ".hold", "Hold"],
     [CARD_ACTIONS.more + ".skip", "Skip"],
     [CARD_ACTIONS.more + ".escalate", "Escalate…"],
+    [CARD_ACTIONS.more + ".watch", "🔔 Watch"],
   ]);
   assert.equal(controls[0].style, "primary");
   assert.equal(controls[1].style, undefined);
@@ -217,10 +218,10 @@ test("escalation reasons are picked privately, each option carrying the card, ve
 test("only allowed controls show on waiting cards and no controls show on terminal cards", () => {
   const decideOnly = drawCard({ ...card, allowed: ["decide"] }, now);
   assert.deepEqual(cardControls(decideOnly).map(control => control.action_id),
-    [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.more + ".why"]);
+    [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.more + ".why", CARD_ACTIONS.more + ".watch"]);
 
   const waiting = drawCard({ ...card, allowed: [] }, now);
-  assert.deepEqual(cardControls(waiting).map(control => control.action_id), [CARD_ACTIONS.more + ".why"]);
+  assert.deepEqual(cardControls(waiting).map(control => control.action_id), [CARD_ACTIONS.more + ".why", CARD_ACTIONS.more + ".watch"]);
   assert.equal(cardLines(waiting)[0], "🔴 *Urgent* · Waiting on someone else");
 
   for (const [state, line] of [["done", "✅ Done · Check the quote"], ["held", "⏸️ Held · Check the quote"]] as const) {
@@ -315,7 +316,7 @@ test("a card with one choice keeps every line of the item inside the quote", () 
   assert.equal(cardLines(drawn)[2], "🔴 *Check the quote*\n> Can we use the shorter lead time?\n> The &lt;supplier&gt; agreed.");
   assert.equal(cardLines(drawn)[5], "*1 · Answer 1*\nAccept the *estimate*.");
   assert.deepEqual(cardControls(drawn).map(button => button.text?.text),
-    ["Approve 1", "Edit", "Why it matters", "View original", "Hold", "Skip", "Escalate…"]);
+    ["Approve 1", "Edit", "Why it matters", "View original", "Hold", "Skip", "Escalate…", "🔔 Watch"]);
 });
 
 test("every control on a card has its own action ID, as Slack requires", () => {
@@ -341,7 +342,7 @@ test("More opens a private menu of the card's other actions, each naming the car
   const drawn = drawMoreMenu(single, "1796220000.000100");
   const buttons = blockControls(drawn.blocks);
   assert.deepEqual(buttons.map(button => button.text?.text),
-    ["Why it matters", "View original", "Hold", "Skip", "Escalate…"]);
+    ["Why it matters", "View original", "Hold", "Skip", "Escalate…", "🔔 Watch"]);
   assert.equal(buttons[1].url, "https://desk.example/items/1");
   for (const button of buttons) {
     const ref = decodeMoreRef(button.value)!;
@@ -349,7 +350,7 @@ test("More opens a private menu of the card's other actions, each naming the car
     assert.ok(button.action_id.startsWith(CARD_ACTIONS.more + "."));
   }
   const limited = blockControls(drawMoreMenu({ ...single, allowed: ["hold"], item: { ...single.item, link: null } }, "1.2").blocks);
-  assert.deepEqual(limited.map(button => button.text?.text), ["Why it matters", "Hold"]);
+  assert.deepEqual(limited.map(button => button.text?.text), ["Why it matters", "Hold", "🔔 Watch"]);
 });
 
 test("the desk's details become digest columns, by name, in the order first seen, three at most", () => {
@@ -376,7 +377,7 @@ test("a card shows the desk's details in the grid, after Due and Group", () => {
 test("decision 75: a card on hold says why and offers no action", () => {
   const held = drawCard({ ...card, allowed: [], held_reason: "Legal hold: wait for the legal team." }, now);
   assert.equal(cardLines(held)[0], "🔴 *Urgent* · ⏸️ On hold: Legal hold: wait for the legal team.");
-  assert.deepEqual(cardControls(held).map(control => control.action_id), [CARD_ACTIONS.more + ".why"]);
+  assert.deepEqual(cardControls(held).map(control => control.action_id), [CARD_ACTIONS.more + ".why", CARD_ACTIONS.more + ".watch"]);
 });
 
 test("decision 75: a claim says who is working on the card, and More offers claim or release", () => {
@@ -401,7 +402,7 @@ test("decision 75: a claim says who is working on the card, and More offers clai
 test("decision 75: the approver gets Decline beside the Approve buttons, behind a confirm", () => {
   const drawn = drawCard({ ...card, state: "awaiting_approval", allowed: ["decide", "decline"] }, now);
   const ids = cardControls(drawn).map(control => control.action_id);
-  assert.deepEqual(ids, [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.decline, CARD_ACTIONS.more + ".why"]);
+  assert.deepEqual(ids, [CARD_ACTIONS.decide, CARD_ACTIONS.decide + ".2", CARD_ACTIONS.decline, CARD_ACTIONS.more + ".why", CARD_ACTIONS.more + ".watch"]);
   const first = cardControls(drawn)[2];
   assert.equal(first.style, "danger");
   assert.ok(first.confirm);

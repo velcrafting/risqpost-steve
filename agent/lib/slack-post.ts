@@ -14,8 +14,16 @@ async function request(slack: SlackHandle, operation: string, drawn: Drawn, targ
   return false;
 }
 
-export function sendCard(slack: SlackHandle, card: Drawn) {
-  return request(slack, "chat.postMessage", card);
+/** Send a card to the handle's conversation; its message ts ("" if Slack gave none), or null when it failed. */
+export async function showCard(slack: SlackHandle, card: Drawn): Promise<string | null> {
+  try {
+    const response = await slack.request("chat.postMessage", { channel: slack.channelId, ...toSlackMessage(card) });
+    if (response.ok) return typeof response.ts === "string" ? response.ts : "";
+  } catch {
+    // Log only the method.
+  }
+  console.warn("Slack message delivery failed", { operation: "chat.postMessage" });
+  return null;
 }
 
 export function updateMessage(slack: SlackHandle, messageTs: string, card: Drawn) {
@@ -55,18 +63,18 @@ export async function sendDirectMessage(userId: string, drawn: Drawn, slackFetch
 /** A Slack conversation id for a direct message with the bot. */
 export const isDirectMessage = (channelId: string | undefined) => /^D[A-Za-z0-9]+$/.test(channelId ?? "");
 
-/** Send to a person's DM with Steve from inside a Slack handler. */
-export async function sendToDm(slack: Pick<SlackHandle, "request">, userId: string, drawn: Drawn) {
+/** Send to a person's DM with Steve from inside a Slack handler. Where it landed, or null. */
+export async function sendToDm(slack: Pick<SlackHandle, "request">, userId: string, drawn: Drawn): Promise<{ channel: string; ts: string } | null> {
   try {
     const opened = await slack.request("conversations.open", { users: userId });
     const channel = opened.channel && typeof opened.channel === "object" && "id" in opened.channel
       ? opened.channel.id : undefined;
-    if (!opened.ok || typeof channel !== "string" || !isDirectMessage(channel)) return false;
+    if (!opened.ok || typeof channel !== "string" || !isDirectMessage(channel)) return null;
     const sent = await slack.request("chat.postMessage", { channel, ...toSlackMessage(drawn) });
-    return sent.ok === true;
+    return sent.ok === true ? { channel, ts: typeof sent.ts === "string" ? sent.ts : "" } : null;
   } catch {
     console.warn("Slack direct message failed");
-    return false;
+    return null;
   }
 }
 

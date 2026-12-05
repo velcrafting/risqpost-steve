@@ -198,6 +198,8 @@ test("the reviewer opens and approves a drawn choice, which redraws the card and
   // The card leaves the reviewer's hands, so it shrinks to one line with View receipt.
   assert.deepEqual(sectionLines(calls[1].body), [
     "📨 Approved 1 by you · sent for a second approval · now with Ilya Brandt · A thank-you from a long-time customer",
+    // Decision 79: it moved on to someone else, so Steve follows it for the reviewer.
+    "🔔 I'll tell you in this thread when it moves.",
   ]);
   assert.equal((calls[1].body.blocks?.[0] as { accessory?: { action_id: string } }).accessory?.action_id, CARD_ACTIONS.receipt);
   assert.equal(receipts[0].summary, "Mara Quill sent the decision for approval · 14:02");

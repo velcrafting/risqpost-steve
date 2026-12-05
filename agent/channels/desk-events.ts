@@ -15,6 +15,7 @@ import { defineChannel } from "eve/channels";
 import { z } from "zod";
 import { actorFromPrincipal } from "../lib/actor.ts";
 import { desk, DeskProblem } from "../lib/desk-client.ts";
+import { followChange } from "../lib/card-follow.ts";
 import { verifyEvent } from "../lib/desk-events.ts";
 import type { Card } from "../lib/desk-types.ts";
 
@@ -75,7 +76,7 @@ export default defineChannel({
   routes: [{
     method: "POST",
     path: EVENTS_ROUTE,
-    async handler(request, { experimental }) {
+    async handler(request, { experimental, waitUntil }) {
       const body = await request.text();
       const event = verifyEvent(request.headers, body, process.env.DESK_EVENTS_SECRET);
       if (!event) return new Response("Invalid signature", { status: 401 });
@@ -89,6 +90,8 @@ export default defineChannel({
         console.warn("Desk event", { outcome: "not_delivered" });
       }
       console.info("Desk event", { cardId: event.card_id, outcome: delivered ? "delivered" : "no_watchers" });
+      // Decision 79: redraw the card where it is shown, and tell its followers.
+      waitUntil(followChange(event.card_id));
       return Response.json({ delivered }, { status: 202 });
     },
   }],

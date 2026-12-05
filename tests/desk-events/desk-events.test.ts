@@ -57,7 +57,12 @@ function route(t: TestContext, emit: (...args: unknown[]) => Promise<boolean>) {
   assert.ok(method === "POST");
   assert.equal(path, EVENTS_ROUTE);
   const calls: unknown[][] = [];
-  const ctx = { experimental: { subscriptions: { emit: (...args: unknown[]) => { calls.push(args); return emit(...args); } } } };
+  const ctx = {
+    experimental: { subscriptions: { emit: (...args: unknown[]) => { calls.push(args); return emit(...args); } } },
+    waitUntil: (task: Promise<unknown>) => { tasks.push(task); },
+  };
+  const tasks: Promise<unknown>[] = [];
+  t.after(() => Promise.all(tasks));
   return { calls, send: (body: string, headers: Record<string, string>) =>
     handler(new Request(eventsUrl, { method: "POST", headers, body }), ctx) };
 }

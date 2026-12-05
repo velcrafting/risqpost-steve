@@ -238,7 +238,7 @@ export function settledLine(receipt: Receipt, choiceNumber?: number): string {
  */
 export function drawSettled(
   card: Pick<DeskCard, "id" | "version" | "title" | "state">, line?: string,
-  { undo, now = new Date() }: { undo?: Pick<Receipt, "id" | "undo_until">; now?: Date } = {},
+  { undo, following = false, now = new Date() }: { undo?: Pick<Receipt, "id" | "undo_until">; following?: boolean; now?: Date } = {},
 ): Drawn {
   const title = card.title.trim() ? card.title : "Decision";
   const status = line ?? (card.state === "held" ? "⏸️ Held" : card.state === "done" ? "✅ Done" : "📨 With someone else");
@@ -258,6 +258,8 @@ export function drawSettled(
       value: encodeCardRef({ cardId: card.id, version: card.version, receiptId: undo.id }),
     }] }, context(`You can undo this until ${localTime(undo.undo_until)}.`));
   }
+  // Decision 79: the card moved on to someone else, and Steve follows it for this person.
+  if (following) blocks.push(context("🔔 I'll tell you in this thread when it moves."));
   return { blocks, fallbackText: escapeSlack(text) };
 }
 
@@ -278,6 +280,7 @@ const moreLabels: Record<MoreAction, string> = {
   escalate: "Escalate…",
   claim: "I'm on it",
   release: "Release",
+  watch: "🔔 Watch",
 };
 
 /** The confirm dialog on an Approve button. */
@@ -336,6 +339,8 @@ function embedButtons(card: DeskCard, digestTs?: string): unknown[] {
   if (card.allowed.includes("escalate") && card.escalation_reasons.length) more.push("escalate");
   if (card.allowed.includes("release")) more.push("release");
   else if (card.allowed.includes("claim")) more.push("claim");
+  // Decision 79: anyone who can see the card can follow it.
+  more.push("watch");
   for (const action of more) {
     buttons.push({
       type: "button",
@@ -363,6 +368,7 @@ export function drawMoreMenu(card: DeskCard, cardTs: string): Drawn {
   if (card.allowed.includes("escalate") && card.escalation_reasons.length) options.push("escalate");
   if (card.allowed.includes("release")) options.push("release");
   else if (card.allowed.includes("claim")) options.push("claim");
+  options.push("watch");
   return {
     blocks: [{ type: "actions", elements: options.map(action => ({
       type: "button",
