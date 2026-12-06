@@ -66,6 +66,7 @@ export type Card = {
   "claimed_by"?: Claim | null;
   "reply_to"?: ChatPlace | null;
   "waiting_on"?: Person | null;
+  "crisis"?: boolean;
 };
 
 export type CheckResult = {
@@ -178,6 +179,17 @@ export type Reason = {
 
 export type ClaimRequest = {
   "version"?: string;
+};
+
+export type WarRoom = {
+  "id": string;
+  "group": string;
+  "slug": string;
+  "crisis": boolean;
+  "card_ids": Array<string>;
+  "responders": Array<string>;
+  "execs": Array<string>;
+  "managers": Array<string>;
 };
 
 export type ProblemCode = Problem["code"];

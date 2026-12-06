@@ -9,6 +9,9 @@
     { "id": "room-urgent", "name": "steve-urgent-payables", "purpose": "Urgent or escalated bills, as they happen.", "kind": "escalations", "people": ["p-clerk", "p-finance"], "managers": ["p-finance"] },
     { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
   ],
+  "warrooms": [
+    { "id": "wr-large", "group": "g-large", "slug": "large-bills", "responders": ["p-clerk", "p-finance"], "execs": ["p-finance"], "managers": ["p-finance"] }
+  ],
   "drafts": {
     "group": "g-large",
     "title": "A drafted reply to a chat thread",

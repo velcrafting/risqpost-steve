@@ -8,13 +8,13 @@ import { createStandin } from "../../standin/server.ts";
 import { assertResponse } from "../standin/schema.ts";
 
 test("both desks use the same fixture fields", () => {
-  // held_reason is optional: only a card on hold carries it (decision 75).
-  const shape = (object: object) => Object.keys(object).filter(key => key !== "held_reason").sort();
+  // held_reason and crisis are optional: only a card on hold (decision 75) or a crisis card (decision 86) carries one.
+  const shape = (object: object) => Object.keys(object).filter(key => key !== "held_reason" && key !== "crisis").sort();
   const shapes = (entries: object[]) => new Set(entries.map(entry => shape(entry).join(",")));
   assert.deepEqual(shape(invoices), shape(risqpost));
   assert.deepEqual(shape(invoices.desk), shape(risqpost.desk));
   assert.deepEqual(shape(invoices.drafts), shape(risqpost.drafts));
-  for (const field of ["people", "groups", "checks", "cards", "rooms"] as const) {
+  for (const field of ["people", "groups", "checks", "cards", "rooms", "warrooms"] as const) {
     assert.deepEqual(shapes(invoices[field]), shapes(risqpost[field]), field);
   }
   assert.deepEqual(shapes(invoices.cards.map(({ item }) => item)),

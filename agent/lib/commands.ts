@@ -13,6 +13,7 @@ import type { CardSummary } from "./desk-types.ts";
 import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
 import { dmLink } from "./home.ts";
 import { describeRooms } from "./rooms.ts";
+import { warRoomCommand } from "./warroom.ts";
 import { respondVia } from "./slack-post.ts";
 
 export const COMMAND = "/steve";
@@ -26,6 +27,7 @@ export const helpText = [
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
   `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
   "*/steve rooms* lists the desk's rooms. A room manager can set them up from there.",
+  "*/steve warroom [group]* opens a war room for a group in a crisis. Only a manager the desk names can open one.",
   "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
     + "Steve can't see your time zone, so he needs it from you.",
@@ -184,6 +186,18 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     }
     const sent = await privately(drawn);
     console.info("Slash command", { verb: "rooms", sent });
+    return;
+  }
+  if (verb === "warroom") {
+    // Decision 86: a manager the desk names opens a war room.
+    let drawn: Drawn;
+    try {
+      drawn = await warRoomCommand(ctx.slack.request, actorFromSlack(command.teamId ?? ctx.slack.teamId ?? "", command.user.id), rest.join(" "), now);
+    } catch {
+      drawn = note("Steve could not open the war room. Try again.");
+    }
+    const sent = await privately(drawn);
+    console.info("Slash command", { verb: "warroom", sent });
     return;
   }
   if (verb === "bookmark") {

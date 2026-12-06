@@ -10,6 +10,9 @@
     { "id": "room-escalations", "name": "steve-escalations", "purpose": "High priority: every urgent or escalated card, as it happens.", "kind": "escalations", "people": ["p-lead", "p-approver", "p-legal"], "managers": ["p-lead", "p-owner"] },
     { "id": "room-report", "name": "steve-report", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-lead", "p-owner"], "managers": ["p-lead", "p-owner"] }
   ],
+  "warrooms": [
+    { "id": "wr-cedarline", "group": "g-brand", "slug": "cedarline", "responders": ["p-reviewer", "p-approver", "p-legal"], "execs": ["p-owner"], "managers": ["p-lead", "p-owner"] }
+  ],
   "drafts": {
     "group": "g-brand",
     "title": "A drafted reply to a chat thread",
@@ -181,6 +184,7 @@
     {
       "id": "c-102",
       "group": "g-brand",
+      "crisis": true,
       "details": [{ "name": "Route", "value": "Trust and safety" }, { "name": "Status", "value": "Legal may be needed" }],
       "waiting_on": "p-reviewer",
       "priority": "urgent",

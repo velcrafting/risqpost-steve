@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room,
+  AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -32,12 +32,16 @@ type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind"> & {
   cards?: string[];
 };
 
+/** Decision 86: a group the desk would run a war room for, with its people as fixture people. */
+type FixtureWarRoom = Pick<WarRoom, "id" | "slug"> & { group: string; responders: string[]; execs: string[]; managers: string[] };
+
 /** Decision 82: where a drafted reply to a chat thread goes, if this desk takes drafts. */
 type FixtureDrafts = { group: string; title: string; why: string; due_in_minutes: number };
 
 export type Fixture = {
   desk: { id: string; label: string; group_word: string };
   rooms?: FixtureRoom[];
+  warrooms?: FixtureWarRoom[];
   drafts?: FixtureDrafts;
   people: FixturePerson[];
   checks: Check[];
@@ -47,6 +51,8 @@ export type Fixture = {
     waiting_on: string;
     due_in_minutes: number;
     arrived_minutes_ago?: number;
+    /** Decision 86: the desk flags this card as a crisis. */
+    crisis?: boolean;
   })[];
 };
 export type ActorMap = Readonly<Record<string, string>>;
@@ -74,6 +80,8 @@ type DeskCard = {
   before: Map<string, Snapshot>;
   /** Decision 82: the chat thread this card answers. */
   replyTo: ChatPlace | null;
+  /** Decision 86: a crisis card. */
+  crisis: boolean;
 };
 
 type Snapshot = Pick<DeskCard, "state" | "waitingOn" | "escalated" | "historyNote" | "choices" | "sentBy">;
@@ -190,6 +198,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       drafted: card.choices.map(({ id, label, text }) => ({ id, label, text })),
       before: new Map(),
       replyTo: null,
+      crisis: card.crisis === true,
     }];
   }));
   /** Decision 82: cards made from drafts, and suggestions, by request key. */
@@ -285,6 +294,18 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
           held: all.filter(held).length,
           done: all.filter((card) => card.state === "done").length,
         } }),
+      };
+    });
+  }
+
+  /** Decision 86: a war room per fixture entry; a crisis is on while one of its group's crisis cards is open. */
+  function listWarRooms(actors: ActorMap): WarRoom[] {
+    return (fixture.warrooms ?? []).map((room) => {
+      const crisis = [...cards.values()].filter((card) => card.crisis && card.group.id === room.group && card.state !== "done");
+      return {
+        id: room.id, group: groups.get(room.group)?.label ?? room.group, slug: room.slug,
+        crisis: crisis.length > 0, card_ids: crisis.map((card) => card.summary.id),
+        responders: roomActors(room.responders, actors), execs: roomActors(room.execs, actors), managers: roomActors(room.managers, actors),
       };
     });
   }
@@ -623,6 +644,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       drafted: [choice],
       before: new Map(),
       replyTo,
+      crisis: false,
     });
     proposals.set(key!, { actor, personId: person.id, signature, cardId: id });
     return getCard(person, id);
@@ -672,6 +694,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       history_note: card.historyNote,
       ...(card.waitingOn && people.get(card.waitingOn) && { waiting_on: view(people.get(card.waitingOn)!) }),
       ...(card.replyTo && { reply_to: card.replyTo }),
+      ...(card.crisis && { crisis: true }),
       ...(cardLink(id) && { link: cardLink(id) }),
       ...(claimedBy && card.claim && {
         claimed_by: { person: view(claimedBy), until: new Date(card.claim.until).toISOString() },
@@ -694,6 +717,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     },
     listDigests,
     listRooms,
+    listWarRooms,
     listWaiting,
     getCard,
     claim,

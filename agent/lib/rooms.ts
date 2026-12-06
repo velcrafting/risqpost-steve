@@ -54,7 +54,7 @@ function drawForRoom(view: { card: Card | null; seen: Card | null }, cardId: str
 }
 
 /** Put one card into a room, unless it is already there. */
-async function placeCard(request: Request, room: Room, channel: string, cardId: string, me: { userId: string; teamId: string }, now: Date) {
+export async function placeCard(request: Request, room: Pick<Room, "id">, channel: string, cardId: string, me: { userId: string; teamId: string }, now: Date) {
   const trail = await readTrail(cardId, now.getTime());
   if (trail.places.some(place => place.channel === channel)) return "already";
   const view = await roomView(request, channel, cardId, me);

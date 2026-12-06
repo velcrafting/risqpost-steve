@@ -6,6 +6,7 @@
 import { defineSchedule } from "eve/schedules";
 import { botRequest } from "../lib/card-follow.ts";
 import { refreshCommandCenters } from "../lib/command-center.ts";
+import { syncWarRooms } from "../lib/warroom.ts";
 
 export const PULSE_EVERY_MINUTES = 15;
 
@@ -13,5 +14,7 @@ export default defineSchedule({
   cron: `*/${PULSE_EVERY_MINUTES} 7-19 * * 1-5`,
   async run({ waitUntil }) {
     waitUntil(refreshCommandCenters(botRequest));
+    // Decision 86: war rooms open for new crises, and their canvases and live topics stay current.
+    waitUntil(syncWarRooms(botRequest));
   },
 });

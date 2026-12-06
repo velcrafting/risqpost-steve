@@ -22,7 +22,7 @@
       {
         "command": "/steve",
         "description": "What's waiting for you, privately. Or: /steve time 15:00 UTC",
-        "usage_hint": "[time 15:00 UTC | log | bookmark | help]",
+        "usage_hint": "[time 15:00 UTC | log | rooms | warroom | bookmark | help]",
         "should_escape": false
       }
     ],

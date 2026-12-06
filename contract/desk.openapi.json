@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1195,6 +1195,46 @@
           }
         }
       }
+    },
+    "/v1/warrooms": {
+      "get": {
+        "operationId": "listWarRooms",
+        "summary": "Groups the desk would run a war room for",
+        "description": "Decision 86. Service-level and optional: a desk without war rooms returns an empty list or 404. No actor header.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "warrooms"
+                  ],
+                  "properties": {
+                    "warrooms": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WarRoom"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1633,6 +1673,10 @@
               }
             ],
             "description": "Optional (decision 85). Who the card waits on now. Absent or null: nobody, or the desk doesn't say."
+          },
+          "crisis": {
+            "type": "boolean",
+            "description": "Optional (decision 86). The desk flags this card as a crisis: Steve opens a war room for its group. Absent: false."
           }
         }
       },
@@ -2145,6 +2189,72 @@
           "version": {
             "type": "string",
             "description": "Optional. The card version the person saw. A different version answers `409 stale`."
+          }
+        }
+      },
+      "WarRoom": {
+        "type": "object",
+        "description": "Decision 86: a group the desk would run a war room for. The desk decides who responds, which executive joins, who may open and stand it down, and whether a crisis is on now.",
+        "required": [
+          "id",
+          "group",
+          "slug",
+          "crisis",
+          "card_ids",
+          "responders",
+          "execs",
+          "managers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "group": {
+            "type": "string",
+            "description": "The group's label, as cards show it."
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Lowercase letters, digits and -, at most 40. Steve names the channel `warroom-<slug>-<yyyymmdd>`."
+          },
+          "crisis": {
+            "type": "boolean",
+            "description": "True while the desk flags a crisis in this group: Steve opens the war room by himself."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The crisis cards now."
+          },
+          "responders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Who Steve invites to respond."
+          },
+          "execs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Executives Steve invites."
+          },
+          "managers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Who may open a war room with a command and stand it down."
           }
         }
       }

@@ -23,9 +23,10 @@ const operations = Object.values(contract.paths).flatMap((path) =>
   })),
 );
 
-const serviceLevel = ["listDigests", "listRooms"];
+// listWarRooms: service-level, added with the owner's approval for decision 86.
+const serviceLevel = ["listDigests", "listRooms", "listWarRooms"];
 
-test("the OpenAPI 3.1 desk contract defines exactly the fourteen named operations", () => {
+test("the OpenAPI 3.1 desk contract defines exactly the named operations", () => {
   assert.match(contract.openapi, /^3\.1\.\d+$/);
   assert.match(contract.info?.title, /\S/);
   assert.match(contract.info?.version, /\S/);

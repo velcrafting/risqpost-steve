@@ -17,6 +17,7 @@ import { actorFromPrincipal } from "../lib/actor.ts";
 import { desk, DeskProblem } from "../lib/desk-client.ts";
 import { botRequest, followChange } from "../lib/card-follow.ts";
 import { syncRooms } from "../lib/rooms.ts";
+import { syncWarRooms } from "../lib/warroom.ts";
 import { verifyEvent } from "../lib/desk-events.ts";
 import type { Card } from "../lib/desk-types.ts";
 
@@ -93,7 +94,10 @@ export default defineChannel({
       console.info("Desk event", { cardId: event.card_id, outcome: delivered ? "delivered" : "no_watchers" });
       // Decision 79: redraw the card where it is shown, and tell its followers.
       // Decision 80: then put it into any room the desk now routes it to.
-      waitUntil(followChange(event.card_id).then(() => syncRooms(botRequest, { cardId: event.card_id })));
+      // Decision 86: then open a war room for a new crisis, and keep open ones current.
+      waitUntil(followChange(event.card_id)
+        .then(() => syncRooms(botRequest, { cardId: event.card_id }))
+        .then(() => syncWarRooms(botRequest)));
       return Response.json({ delivered }, { status: 202 });
     },
   }],
