@@ -38,7 +38,7 @@ test("the schedule sends each executive a DM headline and a canvas only they can
   const [canvasId, canvas] = [...world.canvases].at(-1)!;
   assert.deepEqual(canvas.access, { UOWNER: "read" });
   // One final decision (the second approval), 20 minutes after the card arrived; nothing escalated or late.
-  const expected = `${label("g-brand")} today: 1 decision, median 20 min, 0 escalations, 0 misses`;
+  const expected = `${label(fixture.cards.find(entry => entry.id === "c-101")!.group)} today: 1 decision, median 20 min, 0 escalations, 0 misses`;
   assert.ok(canvas.markdown.startsWith(`# 📰 ${expected}`), canvas.markdown.slice(0, 120));
   assert.match(canvas.markdown, /## Who carried the load\n\n- Mara Quill: 1 action\n- Ilya Brandt: 1 action/);
   assert.match(canvas.markdown, /## Waiting on you\n\n- \*\*/, "the owner's own waiting cards");
