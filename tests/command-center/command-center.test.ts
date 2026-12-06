@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
-import { drawCommandCenter, INBOX_ZERO, roomStatus } from "../../agent/lib/command-center.ts";
+import { drawCommandCenter, INBOX_ZERO, refreshCommandCenters, roomStatus } from "../../agent/lib/command-center.ts";
 import { ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import { signingSecret, startSteve } from "../support/harness.ts";
@@ -44,6 +44,11 @@ test("setting rooms up gives each room a command center with status, waiting car
   }
   assert.equal(steve.calls.filter(({ method }) => method === "conversations.canvases.create").length, 4);
   assert.match(JSON.stringify(steve.responses.at(-1)!.body), /command center made/);
+  // Slack keeps canvases as tabs and allows several: a second refresh finds
+  // Steve's tab by its label and rewrites it instead of adding another.
+  await refreshCommandCenters(botRequest, new Date(now));
+  assert.equal(steve.calls.filter(({ method }) => method === "conversations.canvases.create").length, 4);
+  for (const name of ["steve-customer-care", "steve-report"]) assert.equal(world.byName(name)!.tabs!.length, 1, name);
 
   const care = canvasOf("steve-customer-care");
   // Two normal cards, none overdue: calm. The owner is mentioned by Slack id, from the desk's waiting_on.

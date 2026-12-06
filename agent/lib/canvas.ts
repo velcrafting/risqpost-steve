@@ -39,20 +39,34 @@ export function relative(iso: string, now: Date) {
   return minutes >= 0 ? `in ${span(minutes)}` : `${span(-minutes)} overdue`;
 }
 
-/** The canvas a channel already has, from Slack. */
-export async function channelCanvasId(request: Request, channel: string): Promise<string | undefined> {
+/**
+ * The canvas a channel already has, from Slack. Slack now keeps channel
+ * canvases as tabs (properties.tabs, several per channel) and may leave out
+ * properties.canvas, so Steve finds his own by its tab label.
+ */
+export async function channelCanvasId(request: Request, channel: string, label?: string): Promise<string | undefined> {
   const info = await request("conversations.info", { channel }).catch(() => ({ ok: false }) as Record<string, unknown>);
-  const properties = (info.channel as { properties?: { canvas?: { file_id?: string } } } | undefined)?.properties;
+  if (!info.ok) return undefined;
+  type Tab = { type?: string; label?: string; data?: { file_id?: string } };
+  const properties = (info.channel as { properties?: { canvas?: { file_id?: string }; tabs?: Tab[] } } | undefined)?.properties;
+  const valid = (id: unknown): id is string => typeof id === "string" && /^F[A-Z0-9]+$/.test(id);
+  const tabs = (properties?.tabs ?? []).filter(tab => tab.type === "canvas" && valid(tab.data?.file_id));
+  const tab = label === undefined ? tabs[0] : tabs.find(entry => entry.label === label);
+  if (tab) return tab.data!.file_id;
   const id = properties?.canvas?.file_id;
-  return info.ok && typeof id === "string" && /^F[A-Z0-9]+$/.test(id) ? id : undefined;
+  // The one old-style channel canvas counts only when no tab names another.
+  return valid(id) && (label === undefined || !tabs.length) ? id : undefined;
 }
 
 export type CanvasWrite = { canvasId: string; created: boolean } | { problem: string };
 
-/** Create the channel's canvas, or rewrite the one it has. One change per call, as Slack allows. */
-export async function writeChannelCanvas(request: Request, channel: string, title: string, markdown: string): Promise<CanvasWrite> {
+/**
+ * Create the channel's canvas, or rewrite the one it has. One change per call,
+ * as Slack allows. `find` names the tab to rewrite, the title by default.
+ */
+export async function writeChannelCanvas(request: Request, channel: string, title: string, markdown: string, { find = title } = {}): Promise<CanvasWrite> {
   const document_content = { type: "markdown", markdown };
-  let canvasId = await channelCanvasId(request, channel);
+  let canvasId = await channelCanvasId(request, channel, find);
   if (!canvasId) {
     const created = await request("conversations.canvases.create", { channel_id: channel, title, document_content })
       .catch(() => ({ ok: false, error: "unreachable" }) as Record<string, unknown>);

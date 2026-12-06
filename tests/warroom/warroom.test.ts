@@ -111,6 +111,8 @@ test("Stand down is for managers: it writes the review, archives the channel, an
   assert.match(review, /Stood down\*\* at 15:32 UTC by !\[\]\(@ULEAD\), after 01:30/);
   assert.match(review, /Time to first response: 00:00 \(Mara Quill\)/);
   assert.match(review, /## Who acted\n\n- !\[\]\(@UREVIEW\): 1 action/);
+  // The review takes over the war room's own canvas tab; no second tab.
+  assert.equal(room.tabs!.length, 1);
 
   // The desk still flags the crisis, but a room stood down today stays down.
   assert.deepEqual(await syncWarRooms(botRequest, new Date(now + 91 * 60_000)), []);

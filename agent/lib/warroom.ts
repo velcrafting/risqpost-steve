@@ -316,7 +316,8 @@ export async function standDown(request: Request, roomId: string, channel: strin
   if (!room.managers.includes(actorFromSlack(me.teamId, userId))) return drawRefusal("Only a manager the desk names can stand the war room down.");
   const { createdAt } = await channelInfo(request, channel);
   const incident = await gather(request, room, channel, me, createdAt || now.getTime());
-  const written = await writeChannelCanvas(request, channel, `Incident review · ${room.group}`, drawReview(incident, userId, me.teamId, now));
+  // The review takes the war room's own canvas, as the Stand down dialog says.
+  const written = await writeChannelCanvas(request, channel, `Incident review · ${room.group}`, drawReview(incident, userId, me.teamId, now), { find: `War room · ${room.group}` });
   if ("problem" in written) return drawRefusal("Steve could not write the review, so the war room stays open. Try again.");
   await call(request, "conversations.setTopic", { channel, topic: `✅ Stood down · ${elapsed((now.getTime() - (createdAt || now.getTime())) / 60_000)}` });
   await call(request, "chat.postMessage", { channel, text: `✅ <@${userId}> stood the war room down. The review is in the canvas. Steve archives this channel now.` });

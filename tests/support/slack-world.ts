@@ -5,6 +5,8 @@
 export type WorldChannel = {
   id: string; name: string; isPrivate: boolean; created: number; archived: boolean;
   purpose: string; topic: string; canvas?: string;
+  /** Canvas tabs, as Slack now keeps them: several per channel. */
+  tabs?: { label: string; file_id: string }[];
 };
 
 /** Slack form fields carry objects as JSON text. */
@@ -46,7 +48,8 @@ export function slackWorld({ created = 1796220000 } = {}) {
           id: channel.id, name: channel.name, created: channel.created, is_archived: channel.archived,
           num_members: members.get(channel.id)?.size ?? 0,
           topic: { value: channel.topic }, purpose: { value: channel.purpose },
-          properties: channel.canvas ? { canvas: { file_id: channel.canvas } } : {},
+          // Like Slack today: canvases as tabs, and no properties.canvas.
+          properties: { tabs: (channel.tabs ?? []).map(({ label, file_id }) => ({ type: "canvas", label, data: { file_id } })) },
         } };
       }
       case "conversations.setPurpose": channels.get(channelId)!.purpose = String(body.purpose); return { ok: true };
@@ -59,9 +62,9 @@ export function slackWorld({ created = 1796220000 } = {}) {
       case "conversations.open": return { ok: true, channel: { id: "D" + body.users } };
       case "conversations.canvases.create": {
         const channel = channels.get(channelId)!;
-        if (channel.canvas) return { ok: false, error: "channel_canvas_already_exists" };
         const id = `F${++next}`;
-        channel.canvas = id;
+        channel.canvas ??= id;
+        (channel.tabs ??= []).push({ label: String(body.title ?? ""), file_id: id });
         canvases.set(id, { channel: channelId, markdown: json<{ markdown: string }>(body.document_content).markdown, access: {} });
         return { ok: true, canvas_id: id };
       }
