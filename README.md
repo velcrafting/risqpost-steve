@@ -41,9 +41,14 @@ Everything Steve does in Slack uses Slack's own surfaces. Buttons and commands r
 - **The digest:** a table of what waits for you, due times in your own time zone, an **Open** button per card, and **📌 Pin**. Once nothing waits, Steve ticks the digest ✅.
 - **The card:** an embed with the item, who wrote it, a deadline bar, the desk's details, and one **Approve** per drafted answer. **Edit** opens Steve's own form, which runs the desk's checks before anything is filed. **Hold**, **Skip** and **Escalate…** sit on the card too.
 - **The Home tab** shows your queue. The **What's waiting** shortcut opens it from anywhere.
-- **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve bookmark` adds Steve to a channel's bookmarks.
+- **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve brief` makes your brief. `/steve bookmark` adds Steve to a channel's bookmarks.
 - **Link previews:** paste a card's link and Steve unfurls it. Your own DM shows the card; a channel shows only that a decision is waiting.
 - **Channel-first:** in a channel Steve answers with counts only. Cards go to each person's DM.
+- **Rooms:** `/steve rooms` lists the desk's rooms; a room manager sets them up as private channels. A card shows whole in a room only if everyone there may see it, and nobody decides in a room: **Open in my DM**.
+- **Command center:** each room's channel canvas, kept current: 🟢 calm, 🟠 busy or 🔴 hot, the waiting cards with who has each and when it is due, today's escalations as a checklist, and the last 24 hours. Each room's topic line says the same in one line ("🔴 3 urgent · oldest 42m").
+- **War room:** when the desk flags a crisis, or a manager types `/steve warroom [group]`, Steve opens a dated private channel with the desk's responders and an executive, puts the crisis cards in, and keeps an incident canvas with roles and a timeline. The topic counts the time live. **Stand down** turns the canvas into an incident review and archives the channel.
+- **Executive brief:** every weekday morning (the whole week on Monday), each executive the desk names gets a DM with the numbers and a canvas only they can open: a short narrative, who carried the load, risks caught, and what waits on them. `/steve brief` makes one for you.
+- **Steve's HQ:** `/steve hub` makes `#steve-hq`, a lobby whose canvas lists every room with its live status, and **Request to join** for each; the desk decides. Every room gets the same bookmarks, and a person who joins a room gets a welcome DM.
 
 ## Rules
 
@@ -71,7 +76,7 @@ Set `EVE_TELEMETRY_DISABLED=1` for eve commands to disable CLI usage telemetry.
 | Path | What it is |
 |---|---|
 | `docs/architecture.md` | The design: the parts, the rules, the two lanes, the stand-in's behaviour |
-| `contract/desk.openapi.json` | The desk contract: nine operations between Steve and any source of decisions |
+| `contract/desk.openapi.json` | The desk contract: the operations between Steve and any source of decisions, most of them optional |
 | `agent/` | Steve, as an eve agent |
 | `desks/` | Made-up data for each desk |
 | `docs/plan/` | The build plan, one brief per package |
