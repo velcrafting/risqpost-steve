@@ -166,31 +166,59 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
   return lines.join("\n");
 }
 
-/** Rewrite one room's command center. Never throws. */
-export async function refreshCommandCenter(request: Request, room: Room, channel: string, me: Me, now = new Date()) {
+/** "42m", "3h". */
+const age = (minutes: number) => minutes < 60 ? `${Math.max(0, Math.floor(minutes))}m` : `${Math.floor(minutes / 60)}h`;
+
+/** Decision 88: the room's live topic line, such as "🔴 3 urgent · oldest 42m". */
+export function roomTopic(picture: Pick<RoomPicture, "rows">, now: Date): string {
+  const cards = picture.rows.map(row => row.seen).filter((card): card is Card => Boolean(card));
+  if (!picture.rows.length) return "🟢 Inbox zero";
+  const status = roomStatus(cards, now);
+  const urgent = cards.filter(card => card.priority === "urgent").length;
+  const arrived = cards.flatMap(card => card.item.at ? [Date.parse(card.item.at)] : []);
+  const oldest = arrived.length ? ` · oldest ${age((now.getTime() - Math.min(...arrived)) / 60_000)}` : "";
+  const count = status === "hot" && urgent ? `${urgent} urgent` : `${picture.rows.length} waiting`;
+  return `${STATUS_LABELS[status].split(" ")[0]} ${count}${oldest}`;
+}
+
+export type CenterResult = { room: Room; channel: string; outcome: string; status?: Status; waiting?: number; canvasId?: string };
+
+/**
+ * Rewrite one room's command center, and with `topic`, its topic line when it
+ * changed (each topic change shows in the channel). Never throws.
+ */
+export async function refreshCommandCenter(request: Request, room: Room, channel: string, me: Me, now = new Date(), { topic = false } = {}): Promise<CenterResult> {
   try {
     const picture = await pictureRoom(request, room, channel, me, now);
     const written = await writeChannelCanvas(request, channel, `Command center · #${room.name}`, drawCommandCenter(room, picture, me.teamId, now));
-    return "problem" in written ? "failed" : written.created ? "created" : "updated";
+    if (topic && room.kind !== "report") {
+      const next = roomTopic(picture, now);
+      const info = await request("conversations.info", { channel }).catch(() => ({ ok: false }) as Record<string, unknown>);
+      const current = (info.channel as { topic?: { value?: string } } | undefined)?.topic?.value;
+      if (info.ok && current !== next) await request("conversations.setTopic", { channel, topic: next }).catch(() => undefined);
+    }
+    const status = roomStatus(picture.rows.map(row => row.seen).filter((card): card is Card => Boolean(card)), now);
+    if ("problem" in written) return { room, channel, outcome: "failed", status, waiting: picture.rows.length };
+    return { room, channel, outcome: written.created ? "created" : "updated", status, waiting: picture.rows.length, canvasId: written.canvasId };
   } catch {
-    return "failed";
+    return { room, channel, outcome: "failed" };
   }
 }
 
 /** Every set-up room's command center, for the desk's rooms. Creates no channel. Never throws. */
-export async function refreshCommandCenters(request: Request, now = new Date()) {
+export async function refreshCommandCenters(request: Request, now = new Date(), { topic = false } = {}): Promise<CenterResult[]> {
   try {
     const rooms = await deskRooms();
     if (!rooms?.length) return [];
     const me = await whoAmI(request);
     const channels = await roomChannels(request);
-    const outcomes: string[] = [];
+    const results: CenterResult[] = [];
     for (const room of rooms) {
       const channel = channels.get(room.name);
-      if (channel) outcomes.push(await refreshCommandCenter(request, room, channel, me, now));
+      if (channel) results.push(await refreshCommandCenter(request, room, channel, me, now, { topic }));
     }
-    if (outcomes.length) console.info("Command centers", { outcomes });
-    return outcomes;
+    if (results.length) console.info("Command centers", { outcomes: results.map(result => result.outcome) });
+    return results;
   } catch {
     console.warn("Command centers", { outcome: "failed" });
     return [];

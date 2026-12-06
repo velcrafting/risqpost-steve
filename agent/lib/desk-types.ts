@@ -192,6 +192,11 @@ export type WarRoom = {
   "managers": Array<string>;
 };
 
+export type JoinAnswer = {
+  "outcome": "approved" | "pending";
+  "message"?: string | null;
+};
+
 export type ProblemCode = Problem["code"];
 export type Priority = CardSummary["priority"];
 export type CardState = Card["state"];

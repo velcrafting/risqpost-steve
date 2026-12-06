@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1276,6 +1276,86 @@
           }
         }
       }
+    },
+    "/v1/rooms/{roomId}/joins": {
+      "post": {
+        "operationId": "requestRoomJoin",
+        "summary": "Ask to join a room",
+        "description": "Decision 88. Optional. The desk decides whether this person may join the room. When it approves, it lists them among the room's `members` from then on. An `Idempotency-Key` is optional; Steve sends one.",
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "Optional. The same key from the same person returns the first result and changes nothing, so a retry is safe."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The desk's answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JoinAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not join this room.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such room, or the desk takes no join requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2296,6 +2376,31 @@
               "description": "`slack:<team id>:<user id>`"
             },
             "description": "Who may open a war room with a command and stand it down."
+          }
+        }
+      },
+      "JoinAnswer": {
+        "type": "object",
+        "description": "Decision 88: the desk's answer to a request to join a room.",
+        "required": [
+          "outcome"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "pending"
+            ],
+            "description": "`approved`: Steve invites the person now. `pending`: the desk asks someone first and lists them in the room later."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional words for the person, shown as the desk wrote them."
           }
         }
       }

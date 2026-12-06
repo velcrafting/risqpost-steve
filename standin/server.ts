@@ -57,6 +57,7 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       try {
         if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card, write.key, write.body);
         else if (write.operation === "drafts") fresh.proposeDraft(write.actor, person, write.key, write.body);
+        else if (write.operation === "joins") fresh.requestRoomJoin(person, write.card);
         else if (write.operation === "suggestions") fresh.suggestEdit(write.actor, person, write.card, write.key, write.body);
         else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
       } catch {
@@ -190,6 +191,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         );
         announce(made.id, context);
         return Response.json(made, { status: 201 });
+      }
+      const join = /^\/v1\/rooms\/([^/]+)\/joins$/.exec(path);
+      if (join && request.method === "POST") {
+        // Decision 88: the desk decides who may join a room.
+        const roomId = decodeURIComponent(join[1]);
+        const key = request.headers.get("idempotency-key");
+        const at = now();
+        const answer = await record(
+          (next) => { next.writes.push({ at, actor, person: person.id, card: roomId, operation: "joins", key, body: null }); },
+          () => desk.requestRoomJoin(person, roomId),
+        );
+        return Response.json(answer);
       }
       const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release|suggestions))?$/.exec(path);
       if (card) {

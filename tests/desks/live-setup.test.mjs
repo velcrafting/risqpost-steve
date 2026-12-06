@@ -69,8 +69,11 @@ test("the subject-word check permits specific infrastructure terms and catches m
 test("the Slack manifest grants exactly the intended access and enables direct messages", () => {
   assert.deepEqual(manifest.oauth_config.scopes, {
     bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write", "pins:write", "reactions:write", "bookmarks:write",
-      "canvases:write", "links:read", "links:write", "groups:read", "groups:write", "groups:history", "assistant:write"],
+      "canvases:write", "links:read", "links:write", "groups:read", "groups:write", "groups:history", "assistant:write",
+      "channels:manage", "channels:read", "bookmarks:read"],
   });
+  // Decision 88: the public #steve-hq lobby (`channels:manage` to make it and invite, `channels:read` to find it
+  // again and count room members), and the same bookmarks in every room (`bookmarks:read` to not add them twice).
   // Decision 81: Slack's agent messaging. Prompts come from the desk when the Messages tab opens; a fixed
   // list would make Slack refuse them (`static_prompts_configured`), so none is set here.
   assert.equal(manifest.features.assistant_view, undefined);
@@ -80,7 +83,7 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   // Decision 82: `groups:history` reads a private conversation a person has open, to draft a reply there.
   // `channels:history` (public channels) stays held.
   // Map P12 and P13 (decisions 60, 72 and 73): a decision-log canvas and card-link previews.
-  // Map P11 (decisions 60 and 69): write-only reactions, pins and bookmarks; their read scopes stay held.
+  // Map P11 (decisions 60 and 69): write-only reactions and pins; their read scopes stay held. Bookmarks: see decision 88.
   // Map P07 (decision 60): `commands` carries /steve. The manifest has no URL; the owner sets the
   // command's Request URL once the tunnel runs (docs/run-live.md, step 6).
   assert.deepEqual(manifest.features.slash_commands.map(command => [command.command, command.url]), [["/steve", undefined]]);

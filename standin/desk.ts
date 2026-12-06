@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
-  AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom,
+  AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom, JoinAnswer,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -276,6 +276,18 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     return Object.entries(actors).filter(([actor, id]) => actorPattern.test(actor) && ids.includes(id)).map(([actor]) => actor);
   }
 
+  /** Decision 88: people the desk let into a room after a request, by room id. */
+  const joined = new Map<string, Set<string>>();
+
+  /** Decision 88: the stand-in lets any person it knows into a room, and lists them there from then on. */
+  function requestRoomJoin(person: FixturePerson, roomId: string): JoinAnswer {
+    const room = (fixture.rooms ?? []).find((entry) => entry.id === roomId);
+    if (!room) throw new DeskError(404, { code: "not_found", message: "This room was not found." });
+    if (room.people.includes(person.id) || joined.get(roomId)?.has(person.id)) return { outcome: "approved", message: "You are already in this room." };
+    joined.set(roomId, new Set([...(joined.get(roomId) ?? []), person.id]));
+    return { outcome: "approved", message: null };
+  }
+
   function listRooms(actors: ActorMap): Room[] {
     const all = [...cards.values()];
     const open = (card: DeskCard) => card.state !== "done";
@@ -286,7 +298,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       const held = (card: DeskCard) => Boolean(card.heldReason) || card.state === "held";
       return {
         id: room.id, name: room.name, purpose: room.purpose, kind: room.kind,
-        members: roomActors(room.people, actors),
+        members: roomActors([...room.people, ...(joined.get(room.id) ?? [])], actors),
         managers: roomActors(room.managers, actors),
         card_ids: routed.map((card) => card.summary.id),
         ...(room.kind === "report" && { counts: {
@@ -719,6 +731,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     },
     listDigests,
     listRooms,
+    requestRoomJoin,
     listWarRooms,
     /** Decision 87: the executives, as chat actors. */
     listExecs: (actors: ActorMap) => roomActors(fixture.execs ?? [], actors),

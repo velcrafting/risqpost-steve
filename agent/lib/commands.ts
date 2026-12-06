@@ -14,6 +14,7 @@ import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
 import { dmLink } from "./home.ts";
 import { describeRooms } from "./rooms.ts";
 import { warRoomCommand } from "./warroom.ts";
+import { hubCommand } from "./hub.ts";
 import { buildBrief, drawBriefMessage } from "./brief.ts";
 import { respondVia } from "./slack-post.ts";
 
@@ -29,6 +30,7 @@ export const helpText = [
   `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
   "*/steve rooms* lists the desk's rooms. A room manager can set them up from there.",
   "*/steve brief* makes you a brief of today's decisions you can see; *week* for the last 7 days. Only you can open it.",
+  "*/steve hub* makes Steve's HQ, a lobby with a directory of the desk's rooms. A room manager can make it.",
   "*/steve warroom [group]* opens a war room for a group in a crisis. Only a manager the desk names can open one.",
   "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
@@ -205,6 +207,18 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     }
     const sent = await privately(drawn);
     console.info("Slash command", { verb: "brief", sent });
+    return;
+  }
+  if (verb === "hub") {
+    // Decision 88: Steve's HQ, for a room manager.
+    let drawn: Drawn;
+    try {
+      drawn = await hubCommand(ctx.slack.request, actorFromSlack(command.teamId ?? ctx.slack.teamId ?? "", command.user.id), now);
+    } catch {
+      drawn = note("Steve could not set up the HQ. Try again.");
+    }
+    const sent = await privately(drawn);
+    console.info("Slash command", { verb: "hub", sent });
     return;
   }
   if (verb === "warroom") {

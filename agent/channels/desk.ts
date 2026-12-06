@@ -98,6 +98,7 @@ export default defineChannel({
     write("/v1/cards/:id/release"),
     write("/v1/cards/:id/suggestions"),
     write("/v1/drafts"),
+    write("/v1/rooms/:roomId/joins"),
     api(ROLE_PATH, "PUT"),
     // A card's public page, for link previews: /eve/v1/desk/cards/<id>.
     { method: "GET", path: DESK_ROUTE + "/cards/:id", handler: (request) => forward(request, PAGE_BASE) },

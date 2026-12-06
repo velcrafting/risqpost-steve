@@ -13,6 +13,7 @@ import { drawCard, drawLockedCard, drawRefusal, drawRoomReport, escapeSlack, toS
 import { addPlace, readTrail, removePlace, type Place } from "./card-trail.ts";
 import type { Card, Room } from "./desk-types.ts";
 import { refreshCommandCenter, refreshCommandCenters } from "./command-center.ts";
+import { refreshHub } from "./hub.ts";
 import { respondVia } from "./slack-post.ts";
 import { call, cardAs, channelMembers, deskRooms as listRooms, roomChannels, userIn, whoAmI, type Me } from "./room-slack.ts";
 
@@ -111,7 +112,7 @@ export async function setUpRoom(request: Request, room: Room, channels: Map<stri
   }
   result.outcomes = await fillRoom(request, room, channel, me, now);
   // Decision 85: the room's command center, made on set-up and kept current after.
-  result.outcomes.push(`canvas_${await refreshCommandCenter(request, room, channel, me, now)}`);
+  result.outcomes.push(`canvas_${(await refreshCommandCenter(request, room, channel, me, now, { topic: true })).outcome}`);
   return result;
 }
 
@@ -199,7 +200,8 @@ export async function syncRooms(request: Request, { cardId, report = false, now 
     }
     if (outcomes.length) console.info("Rooms synced", { cardId, outcomes });
     // Decision 85: every set-up room's command center, since a change can take a card out of a room too.
-    await refreshCommandCenters(request, now);
+    // Decision 88: with each room's topic line, then the hub's directory.
+    await refreshHub(request, await refreshCommandCenters(request, now, { topic: true }), now);
     return outcomes;
   } catch {
     console.warn("Rooms synced", { cardId, outcome: "failed" });
