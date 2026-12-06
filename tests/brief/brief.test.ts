@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { briefFacts, headline, narrate, scheduledPeriod, sendBriefs, templateNarrative, type BriefFacts } from "../../agent/lib/brief.ts";
+import { briefFacts, drawBrief, headline, narrate, scheduledPeriod, sendBriefs, templateNarrative, type BriefFacts } from "../../agent/lib/brief.ts";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import type { Card, Receipt } from "../../agent/lib/desk-types.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
@@ -107,6 +107,17 @@ test("the narrative: the model gets numbers and names only, and the template sta
   assert.deepEqual(await narrate(facts, null), { text: templateNarrative(facts), by: "template" });
   assert.equal(templateNarrative(facts),
     "Support made 3 decisions today, with a median of 12 minutes from arrival to decision. Nothing needed escalating. 1 deadline slipped. Ada carried the most, with 4 actions. Nothing waits on you.");
+});
+
+test("a risk line gives its time once, even when the desk's summary ends with it", () => {
+  const markdown = drawBrief({ ...facts, risks: [
+    { at: "2026-12-06T06:47:00Z", title: "A late order", what: "Ilya Brandt escalated the card (Needs the team lead) · 06:47" },
+    { at: "2026-12-06T19:28:00Z", title: "A dispute", what: "Mara Quill held the card · 19:28 UTC" },
+    { at: "2026-12-06T20:00:00Z", title: "A refund", what: "Dana Okafor declined the decision" },
+  ] }, "Calm.", new Date(now));
+  assert.match(markdown, /^- 06:47 UTC · \*\*A late order\*\* · Ilya Brandt escalated the card \(Needs the team lead\)$/m);
+  assert.match(markdown, /^- 19:28 UTC · \*\*A dispute\*\* · Mara Quill held the card$/m);
+  assert.match(markdown, /^- 20:00 UTC · \*\*A refund\*\* · Dana Okafor declined the decision$/m);
 });
 
 test("Monday's brief covers the week; other weekdays, the day", () => {

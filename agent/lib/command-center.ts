@@ -11,7 +11,7 @@
  */
 import type { SlackHandle } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, relative, writeChannelCanvas } from "./canvas.ts";
+import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { readTrail } from "./card-trail.ts";
 import { desk } from "./desk-client.ts";
 import type { Card, Receipt, Room } from "./desk-types.ts";
@@ -113,7 +113,8 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
     ...(locked ? [`${locked} locked`] : []),
     ...(next ? [`next due ${clock(next)} (${relative(next, now)})`] : []),
   ].join(" · ");
-  const lines = [`# 📡 #${escapeCanvas(room.name)} · command center`, "", `> **${STATUS_LABELS[status]}.** ${summary}`, ""];
+  // Slack shows the tab's title, "Command center · #room", above the canvas: no heading of Steve's own.
+  const lines = [`> **${STATUS_LABELS[status]}.** ${summary}`, ""];
   if (room.purpose.trim()) lines.push(`_${escapeCanvas(room.purpose)}_`, "");
 
   if (room.kind === "report" && room.counts) {
@@ -158,7 +159,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
   else {
     for (const receipt of picture.feed.slice(0, 40)) {
       const title = escapeCanvas(picture.titles.get(receipt.card_id) ?? receipt.card_id);
-      lines.push(`- ${clock(receipt.at)} · **${title}** · ${escapeCanvas(receipt.summary)}`);
+      lines.push(`- ${clock(receipt.at)} · **${title}** · ${escapeCanvas(withoutClock(receipt.summary))}`);
     }
     lines.push("");
   }

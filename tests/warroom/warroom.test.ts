@@ -60,6 +60,9 @@ test("only a manager the desk names opens a war room with /steve warroom", async
   assert.deepEqual((await readTrail("c-102")).places.map(({ channel }) => channel), [room.id]);
 
   const canvas = world.canvases.get(room.canvas!)!.markdown;
+  // The tab's title names the war room; Steve adds no heading of his own.
+  assert.equal(room.tabs![0].label, `War room · ${fixture.groups.find(entry => entry.id === fixture.warrooms[0].group)!.label}`);
+  assert.doesNotMatch(canvas, /^# /m);
   assert.match(canvas, /## Roles\n\n- \[ \] Incident lead: !\[\]\(@ULEAD\)/);
   assert.match(canvas, /- \[ \] Executive: !\[\]\(@UOWNER\)/);
   assert.match(canvas, /## Timeline\n\n- 14:02 UTC \(\+00:00\) · War room opened/);
@@ -101,8 +104,18 @@ test("Stand down is for managers: it writes the review, archives the channel, an
   assert.equal(room.archived, false);
 
   t.mock.timers.setTime(now + 90 * 60_000);
+  const intro = steve.calls.find(({ method, body }) => method === "chat.postMessage" && body.channel === room.id)!;
+  assert.match(text(intro.body), new RegExp(WARROOM_ACTIONS.standDown.replace(/\./g, "\\.")));
+  const beforeStandDown = steve.calls.length;
   await click("ULEAD");
   assert.equal(room.archived, true);
+  // The intro message is redrawn without its Stand down button, before the channel is archived.
+  const after = steve.calls.slice(beforeStandDown);
+  const redraw = after.findIndex(({ method, body }) => method === "chat.update" && body.channel === room.id && body.ts === "1796220120.000001");
+  assert.ok(redraw >= 0, "the clicked intro message is redrawn");
+  assert.doesNotMatch(text(after[redraw].body), new RegExp(WARROOM_ACTIONS.standDown.replace(/\./g, "\\.")));
+  assert.match(text(after[redraw].body), /Stood down/);
+  assert.ok(redraw < after.findIndex(({ method }) => method === "conversations.archive"));
   assert.equal(room.topic, "✅ Stood down · 01:30");
   const review = canvas();
   // The heading names the group as the desk labels it.

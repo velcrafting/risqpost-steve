@@ -10,7 +10,7 @@
  * With the model off or failing, a templated paragraph says the same.
  */
 import type { SlackHandle } from "eve/channels/slack";
-import { canvasLink, clock, escapeCanvas } from "./canvas.ts";
+import { canvasLink, clock, escapeCanvas, withoutClock } from "./canvas.ts";
 import { escapeSlack, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card, CardSummary, Receipt } from "./desk-types.ts";
@@ -142,7 +142,7 @@ export function drawBrief(facts: BriefFacts, narrative: string, now: Date): stri
     "## Who carried the load", "",
     ...(facts.load.length ? facts.load.map(({ name, actions }) => `- ${escapeCanvas(name)}: ${plural(actions, "action")}`) : ["Nobody acted in this period."]), "",
     "## Risks caught before anything went out", "",
-    ...(facts.risks.length ? facts.risks.map(risk => `- ${clock(risk.at)} · **${escapeCanvas(risk.title)}** · ${escapeCanvas(risk.what)}`) : ["None in this period."]), "",
+    ...(facts.risks.length ? facts.risks.map(risk => `- ${clock(risk.at)} · **${escapeCanvas(risk.title)}** · ${escapeCanvas(withoutClock(risk.what))}`) : ["None in this period."]), "",
     "## Waiting on you", "",
     ...(facts.waiting.length ? facts.waiting.map(card => `- ${card.urgent ? "🔴 " : ""}**${escapeCanvas(card.title)}**${card.due_at ? ` · due ${clock(card.due_at)}` : ""}`) : ["Nothing. Even St. Eve takes the afternoon off."]), "",
   ];

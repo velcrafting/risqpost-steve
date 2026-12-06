@@ -55,6 +55,9 @@ test("/steve hub makes a public lobby with the directory, join buttons and the s
   assert.deepEqual([...world.members.get(hub.id)!].sort(), ["UAPPROVE", "ULEAD", "ULEGAL", "UOWNER", "UREVIEW", "USTEVE"]);
 
   const directory = world.canvases.get(hub.canvas!)!.markdown;
+  // Slack shows the tab's title ("Steve HQ") above the canvas, so Steve adds no heading of his own.
+  assert.equal(hub.tabs![0].label, "Steve HQ");
+  assert.doesNotMatch(directory, /^# /m);
   const escalations = world.byName("steve-escalations")!;
   assert.match(directory, new RegExp(`\\| !\\[\\]\\(#${escalations.id}\\) \\| High priority[^|]+\\| Escalations \\| 3 \\| 🔴 Hot · 1 waiting \\|`));
   assert.match(directory, /📊 Numbers/);
@@ -63,6 +66,9 @@ test("/steve hub makes a public lobby with the directory, join buttons and the s
   const joins = steve.calls.filter(({ method, body }) => method === "chat.postMessage" && body.channel === hub.id);
   assert.equal(joins.length, 1);
   assert.equal((text(joins[0].body).match(new RegExp(HUB_ACTIONS.join.replace(/\./g, "\\."), "g")) ?? []).length, 4);
+  // The hub bookmarks its join list, so Steve finds it again from Slack.
+  const joinMark = world.bookmarks.get(hub.id)!.find(mark => mark.title === "Request to join")!;
+  assert.match(joinMark.link, new RegExp(`/archives/${hub.id}/p\\d{16}$`));
 
   for (const name of ["steve-customer-care", "steve-voice-and-social", "steve-escalations", "steve-report"]) {
     const room = world.byName(name)!;
@@ -77,6 +83,12 @@ test("/steve hub makes a public lobby with the directory, join buttons and the s
   await steve.command("hub", { user: "ULEAD" });
   const again = steve.calls.slice(before);
   assert.equal(again.filter(({ method }) => method === "bookmarks.add" || method === "conversations.create").length, 0);
+  // It redraws the join list where it is instead of posting another.
+  assert.equal(again.filter(({ method, body }) => method === "chat.postMessage" && body.channel === hub.id).length, 0);
+  const redrawn = again.filter(({ method, body }) => method === "chat.update" && body.channel === hub.id);
+  assert.equal(redrawn.length, 1);
+  assert.equal(`p${String(redrawn[0].body.ts).replace(".", "")}`, joinMark.link.split("/").at(-1));
+  assert.match(text(redrawn[0].body), /Request to join/);
   assert.match(text(steve.responses.at(-1)!.body), /up to date/);
 });
 

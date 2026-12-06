@@ -12,7 +12,7 @@
  */
 import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, userOf, writeChannelCanvas } from "./canvas.ts";
+import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, userOf, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
 import { sharedReceipts } from "./command-center.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
@@ -120,7 +120,7 @@ function cardLines(incident: Incident, teamId: string) {
 function timelineLines(incident: Incident) {
   return [
     `- ${clock(new Date(incident.startedAt).toISOString())} (+00:00) · War room opened`,
-    ...incident.timeline.map(receipt => `- ${clock(receipt.at)} (${since(receipt.at, incident.startedAt)}) · ${escapeCanvas(receipt.summary)}`),
+    ...incident.timeline.map(receipt => `- ${clock(receipt.at)} (${since(receipt.at, incident.startedAt)}) · ${escapeCanvas(withoutClock(receipt.summary))}`),
   ];
 }
 
@@ -132,8 +132,8 @@ export function drawIncident(incident: Incident, teamId: string, now: Date): str
     ...room.responders.map(actor => roleLine("Responder", actor, timeline, teamId)),
     roleLine("Executive", room.execs[0], timeline, teamId),
   ];
+  // Slack shows the tab's title, "War room · group", above the canvas: no heading of Steve's own.
   return [
-    `# 🚨 War room · ${escapeCanvas(room.group)}`, "",
     `> **${liveTopic(incident.startedAt, now)}.** ${incident.cards.length} crisis card${incident.cards.length === 1 ? "" : "s"} · ${timeline.length} action${timeline.length === 1 ? "" : "s"} so far`, "",
     `_${WARROOM_PURPOSE}_`, "",
     "## Roles", "", ...roles, "",
@@ -166,7 +166,7 @@ export function drawReview(incident: Incident, stoodDownBy: string, teamId: stri
     `- Time to first response: ${first ? `${elapsed((Date.parse(first.at) - startedAt) / 60_000)} (${escapeCanvas(first.actor.display_name)})` : "no action was taken"}`,
     `- Actions: ${timeline.length} · Decisions: ${decisions.length}`, "",
     "## Decisions", "",
-    ...(decisions.length ? decisions.map(receipt => `- ${clock(receipt.at)} · ${escapeCanvas(receipt.summary)}`) : ["No decision was made in the war room."]), "",
+    ...(decisions.length ? decisions.map(receipt => `- ${clock(receipt.at)} · ${escapeCanvas(withoutClock(receipt.summary))}`) : ["No decision was made in the war room."]), "",
     "## Who acted", "",
     ...(counts.size ? [...counts.values()].sort((a, b) => b.actions - a.actions)
       .map(({ person, actions }) => `- ${who(person, teamId)}: ${actions} action${actions === 1 ? "" : "s"}`) : ["Nobody acted."]), "",
@@ -176,9 +176,19 @@ export function drawReview(incident: Incident, stoodDownBy: string, teamId: stri
   ].join("\n");
 }
 
-function introMessage(room: WarRoom): Drawn {
+/** The war room's first message. Once stood down, it says so and loses its button. */
+export function introMessage(room: WarRoom, stoodDown?: { by: string; at: Date }): Drawn {
   const text = `🚨 *War room for ${escapeSlack(room.group)}.* ${escapeSlack(WARROOM_PURPOSE)}\n`
     + "The crisis cards follow. Each person decides in their own DM: *Open in my DM*. The canvas keeps the roles and the timeline.";
+  if (stoodDown) {
+    return {
+      blocks: [
+        { type: "section", text: { type: "mrkdwn", text } },
+        { type: "context", elements: [{ type: "mrkdwn", text: `✅ Stood down by <@${stoodDown.by}> at ${clock(stoodDown.at.toISOString())}. The review is in the canvas.` }] },
+      ] as Drawn["blocks"],
+      fallbackText: `War room for ${room.group}, stood down.`,
+    };
+  }
   return {
     blocks: [
       { type: "section", text: { type: "mrkdwn", text } },
@@ -308,7 +318,7 @@ export async function warRoomCommand(request: Request, actor: string, typed: str
 }
 
 /** Stand down: managers only. The canvas becomes the review, then the channel is archived. */
-export async function standDown(request: Request, roomId: string, channel: string, userId: string, now = new Date()): Promise<Drawn | null> {
+export async function standDown(request: Request, roomId: string, channel: string, userId: string, now = new Date(), introTs?: string): Promise<Drawn | null> {
   const rooms = await deskWarRooms();
   const room = rooms?.find(entry => entry.id === roomId);
   if (!room) return drawRefusal("Steve could not find this war room on the desk.");
@@ -321,6 +331,8 @@ export async function standDown(request: Request, roomId: string, channel: strin
   if ("problem" in written) return drawRefusal("Steve could not write the review, so the war room stays open. Try again.");
   await call(request, "conversations.setTopic", { channel, topic: `✅ Stood down · ${elapsed((now.getTime() - (createdAt || now.getTime())) / 60_000)}` });
   await call(request, "chat.postMessage", { channel, text: `✅ <@${userId}> stood the war room down. The review is in the canvas. Steve archives this channel now.` });
+  // The intro loses its Stand down button; an archived channel can't be edited, so this goes first.
+  if (introTs) await call(request, "chat.update", { channel, ts: introTs, ...toSlackMessage(introMessage(room, { by: userId, at: now })) });
   const archived = await call(request, "conversations.archive", { channel });
   console.info("War room", { room: room.id, outcome: archived.ok ? "stood_down" : "archive_failed" });
   return archived.ok ? null : drawRefusal("Steve wrote the review but could not archive the channel.");
@@ -331,7 +343,7 @@ export async function handleWarRoomAction(action: SlackInteractionAction, { slac
   if (action.actionId !== WARROOM_ACTIONS.standDown) return false;
   let refusal: Drawn | null;
   try {
-    refusal = await standDown(slack.request, action.value ?? "", slack.channelId, action.user.id);
+    refusal = await standDown(slack.request, action.value ?? "", slack.channelId, action.user.id, new Date(), action.messageTs);
   } catch {
     refusal = drawRefusal("Steve could not stand the war room down. Try again.");
   }

@@ -53,8 +53,8 @@ type DirectoryRow = { room: Room; channel?: string; members?: number; center?: C
 export function drawDirectory(rows: DirectoryRow[], now: Date): string {
   const live = rows.filter(row => row.channel);
   const hot = live.filter(row => row.center?.status === "hot").length;
+  // Slack shows the tab's title, "Steve HQ", above the canvas: no heading of Steve's own.
   const lines = [
-    "# 🏠 Steve HQ", "",
     `> **${live.length} room${live.length === 1 ? "" : "s"} live${hot ? ` · ${hot} hot` : ""}.** Ask to join a room with **Request to join** in this channel. The desk decides.`, "",
     "## Rooms", "",
     "| Room | What it's for | Kind | People | Now |", "|---|---|---|---|---|",
@@ -140,6 +140,32 @@ export function roomBookmarks(teamId: string, appId: string | undefined, { canva
 
 const note = (mrkdwn: string): Drawn => ({ blocks: [{ type: "section", text: { type: "mrkdwn", text: mrkdwn } }], fallbackText: mrkdwn });
 
+export const JOIN_BOOKMARK = "Request to join";
+
+/** The message ts in a Slack permalink: ".../archives/C1/p1796300000000001" → "1796300000.000001". */
+export function permalinkTs(link: string | undefined) {
+  const found = /\/p(\d{10})(\d{6})(?:[?#]|$)/.exec(link ?? "");
+  return found ? `${found[1]}.${found[2]}` : undefined;
+}
+
+/**
+ * Send the join list to the hub once, then redraw it where it is. The hub
+ * bookmarks the list, so Steve finds it again from Slack and keeps no record.
+ */
+export async function placeJoinMessage(request: Request, hub: string, drawn: Drawn) {
+  const listed = await call(request, "bookmarks.list", { channel_id: hub });
+  const marks = listed.ok ? (listed.bookmarks as { title: string; link?: string }[] | undefined) ?? [] : [];
+  const ts = permalinkTs(marks.find(mark => mark.title === JOIN_BOOKMARK)?.link);
+  if (ts && (await call(request, "chat.update", { channel: hub, ts, ...toSlackMessage(drawn) })).ok) return "updated";
+  const sent = await call(request, "chat.postMessage", { channel: hub, ...toSlackMessage(drawn) });
+  if (!sent.ok || typeof sent.ts !== "string") return "failed";
+  const link = await call(request, "chat.getPermalink", { channel: hub, message_ts: sent.ts });
+  if (link.ok && typeof link.permalink === "string") {
+    await ensureBookmarks(request, hub, [{ title: JOIN_BOOKMARK, link: link.permalink, emoji: ":door:" }]);
+  }
+  return "sent";
+}
+
 /** `/steve hub`: make or refresh Steve's HQ. For a person the desk names as a room manager. */
 export async function hubCommand(request: Request, actor: string, now = new Date()): Promise<Drawn> {
   const rooms = await deskRooms();
@@ -168,8 +194,8 @@ export async function hubCommand(request: Request, actor: string, now = new Date
   for (const center of centers) {
     bookmarked += await ensureBookmarks(request, center.channel, roomBookmarks(me.teamId, appId, { canvasId: center.canvasId, hub }));
   }
-  await call(request, "chat.postMessage", { channel: hub, ...toSlackMessage(drawJoinMessage(rooms.map(room => ({ room, channel: channels.get(room.name) })))) });
-  console.info("Hub", { created, rooms: centers.length, bookmarked });
+  const joins = await placeJoinMessage(request, hub, drawJoinMessage(rooms.map(room => ({ room, channel: channels.get(room.name) }))));
+  console.info("Hub", { created, rooms: centers.length, bookmarked, joins });
   return note(`🏠 Steve's HQ is ${created ? "ready" : "up to date"}: <#${hub}>. ${centers.length} room${centers.length === 1 ? "" : "s"} in its directory.`);
 }
 

@@ -41,6 +41,9 @@ test("setting rooms up gives each room a command center with status, waiting car
   for (const name of ["steve-customer-care", "steve-voice-and-social", "steve-escalations", "steve-report"]) {
     assert.ok(world.byName(name)!.canvas, `${name} has a channel canvas`);
     assert.match(canvasOf(name), /Filed by Steve\. Blessed by St\. Eve\./);
+    // The tab's title already names the room; Steve adds no heading of his own.
+    assert.equal(world.byName(name)!.tabs![0].label, `Command center · #${name}`);
+    assert.doesNotMatch(canvasOf(name), /^# /m);
   }
   assert.equal(steve.calls.filter(({ method }) => method === "conversations.canvases.create").length, 4);
   assert.match(JSON.stringify(steve.responses.at(-1)!.body), /command center made/);

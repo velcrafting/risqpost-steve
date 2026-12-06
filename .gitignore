@@ -13,3 +13,4 @@ work/
 dist/
 standin/actors.local.json
 .env.local
+.shots/

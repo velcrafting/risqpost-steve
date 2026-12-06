@@ -32,6 +32,9 @@ export function canvasPerson(person: Pick<Person, "display_name" | "actors"> | n
 /** "14:30 UTC". */
 export const clock = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
 
+/** A desk summary without the " · 06:47" it may end with, where the line already gives the time. */
+export const withoutClock = (summary: string) => summary.replace(/\s*·\s*\d{1,2}:\d{2}(?:\s*UTC)?\s*$/, "");
+
 /** "in 25m", "in 2h 5m", "42m overdue". */
 export function relative(iso: string, now: Date) {
   const minutes = Math.round((Date.parse(iso) - now.getTime()) / 60_000);
