@@ -42,6 +42,8 @@ export type Fixture = {
   desk: { id: string; label: string; group_word: string };
   rooms?: FixtureRoom[];
   warrooms?: FixtureWarRoom[];
+  /** Decision 87: the people who get the executive brief. */
+  execs?: string[];
   drafts?: FixtureDrafts;
   people: FixturePerson[];
   checks: Check[];
@@ -718,6 +720,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     listDigests,
     listRooms,
     listWarRooms,
+    /** Decision 87: the executives, as chat actors. */
+    listExecs: (actors: ActorMap) => roomActors(fixture.execs ?? [], actors),
     listWaiting,
     getCard,
     claim,

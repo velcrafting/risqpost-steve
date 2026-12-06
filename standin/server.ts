@@ -162,6 +162,9 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       if (request.method === "GET" && path === "/v1/rooms") {
         return Response.json({ rooms: desk.listRooms(map) });
       }
+      if (request.method === "GET" && path === "/v1/execs") {
+        return Response.json({ execs: desk.listExecs(map) });
+      }
       if (request.method === "GET" && path === "/v1/warrooms") {
         return Response.json({ warrooms: desk.listWarRooms(map) });
       }

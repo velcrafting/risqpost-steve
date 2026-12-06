@@ -14,6 +14,7 @@ import { createDecisionLog, LOG_DAYS } from "./decision-log.ts";
 import { dmLink } from "./home.ts";
 import { describeRooms } from "./rooms.ts";
 import { warRoomCommand } from "./warroom.ts";
+import { buildBrief, drawBriefMessage } from "./brief.ts";
 import { respondVia } from "./slack-post.ts";
 
 export const COMMAND = "/steve";
@@ -27,6 +28,7 @@ export const helpText = [
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
   `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
   "*/steve rooms* lists the desk's rooms. A room manager can set them up from there.",
+  "*/steve brief* makes you a brief of today's decisions you can see; *week* for the last 7 days. Only you can open it.",
   "*/steve warroom [group]* opens a war room for a group in a crisis. Only a manager the desk names can open one.",
   "*/steve bookmark* adds a bookmark to this conversation that opens Steve, where each person sees their own queue.",
   "Add a day if it isn't today (`tomorrow` or `2026-12-04`) and always a zone (`UTC`, `+01:00` or `Europe/Paris`). "
@@ -186,6 +188,23 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     }
     const sent = await privately(drawn);
     console.info("Slash command", { verb: "rooms", sent });
+    return;
+  }
+  if (verb === "brief") {
+    // Decision 87: the executive brief, on request, for the person who asked.
+    const teamId = command.teamId ?? ctx.slack.teamId ?? "";
+    let drawn: Drawn;
+    try {
+      const outcome = await buildBrief(ctx.slack, {
+        actor: actorFromSlack(teamId, command.user.id), userId: command.user.id, teamId,
+        period: rest[0]?.toLowerCase() === "week" ? "week" : "day",
+      }, { now });
+      drawn = outcome.kind === "created" ? drawBriefMessage(outcome) : withLinkStep(note(escapeSlack(outcome.message)), outcome.problem);
+    } catch {
+      drawn = note("Steve could not make the brief. Try again.");
+    }
+    const sent = await privately(drawn);
+    console.info("Slash command", { verb: "brief", sent });
     return;
   }
   if (verb === "warroom") {

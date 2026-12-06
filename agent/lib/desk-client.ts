@@ -65,6 +65,9 @@ export const desk = {
   /** Service-level and optional (decision 86): groups the desk would run a war room for. No actor. */
   listWarRooms: () => call<{ warrooms: WarRoom[] }>({ method: "GET", path: "/v1/warrooms" }),
 
+  /** Service-level and optional (decision 87): who gets the executive brief. No actor. */
+  listExecs: () => call<{ execs: string[] }>({ method: "GET", path: "/v1/execs" }),
+
   listWaiting: (actor: string) =>
     call<{ cards: CardSummary[] }>({ method: "GET", path: "/v1/waiting", actor }),
 

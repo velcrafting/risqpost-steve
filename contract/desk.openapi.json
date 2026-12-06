@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1216,6 +1216,47 @@
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/WarRoom"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/execs": {
+      "get": {
+        "operationId": "listExecs",
+        "summary": "The people the desk names as executives",
+        "description": "Decision 87. Service-level and optional: who gets the executive brief. A desk without executives returns an empty list or 404. No actor header.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "execs"
+                  ],
+                  "properties": {
+                    "execs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "`slack:<team id>:<user id>`"
                       }
                     }
                   }

@@ -13,6 +13,7 @@
   "warrooms": [
     { "id": "wr-cedarline", "group": "g-brand", "slug": "cedarline", "responders": ["p-reviewer", "p-approver", "p-legal"], "execs": ["p-owner"], "managers": ["p-lead", "p-owner"] }
   ],
+  "execs": ["p-owner"],
   "drafts": {
     "group": "g-brand",
     "title": "A drafted reply to a chat thread",

@@ -85,6 +85,7 @@ export default defineChannel({
     api("/v1/digests"),
     api("/v1/rooms"),
     api("/v1/warrooms"),
+    api("/v1/execs"),
     api("/v1/waiting"),
     api("/v1/receipts"),
     api("/v1/links"),
