@@ -81,6 +81,8 @@ export async function sendToDm(slack: Pick<SlackHandle, "request">, userId: stri
 /**
  * Answer through a command's or click's response URL. It works in any
  * conversation, also where Steve is not a member. Only Slack's hooks host.
+ * Without `replace`, Slack is told plainly to leave the clicked message alone:
+ * left out, a click on a shared message can replace it for everyone.
  */
 export async function respondVia(responseUrl: string | undefined, drawn: Drawn, { inChannel = false, replace = false } = {}) {
   if (!responseUrl || !/^https:\/\/hooks\.slack\.com\//.test(responseUrl)) return false;
@@ -89,7 +91,7 @@ export async function respondVia(responseUrl: string | undefined, drawn: Drawn, 
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        response_type: inChannel ? "in_channel" : "ephemeral", ...(replace && { replace_original: true }), ...toSlackMessage(drawn),
+        response_type: inChannel ? "in_channel" : "ephemeral", replace_original: replace, ...toSlackMessage(drawn),
       }),
     });
     if (response.ok) return true;

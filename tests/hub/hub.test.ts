@@ -87,6 +87,8 @@ test("Request to join asks the desk, and Steve invites on its yes", async t => {
   await steve.deliver(signSlackAction(signingSecret, { actionId: HUB_ACTIONS.join, value: "room-care", userId: "ULEGAL", channelId: "C0HUB", responseUrl }));
   assert.equal(world.members.get(care.id)!.has("ULEGAL"), true);
   assert.match(text(steve.responses.at(-1)!.body), new RegExp(`You're in <#${care.id}>`));
+  // The answer is the clicker's alone; the shared join message stays for everyone.
+  assert.equal((steve.responses.at(-1)!.body as { replace_original?: boolean }).replace_original, false);
   // The desk lists them in the room from then on.
   const { rooms } = await steve.deskRead("/v1/rooms", lead) as { rooms: Room[] };
   assert.ok(rooms.find(room => room.id === "room-care")!.members.includes(legal));
