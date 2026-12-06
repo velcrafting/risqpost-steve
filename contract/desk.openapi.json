@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.6.1",
+    "version": "0.7.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1297,6 +1297,14 @@
           },
           "display_name": {
             "type": "string"
+          },
+          "actors": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "`slack:<team id>:<user id>`"
+            },
+            "description": "Optional (decision 85). The chat actors this person is known by, so Steve can mention them. Steve uses only an actor in the workspace he writes to; without one he shows `display_name`."
           }
         }
       },
@@ -1614,6 +1622,17 @@
               }
             ],
             "description": "Optional. The chat thread this card answers. Once a decision finishes the card, the receipt's `reply` says what Steve sends there."
+          },
+          "waiting_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional (decision 85). Who the card waits on now. Absent or null: nobody, or the desk doesn't say."
           }
         }
       },

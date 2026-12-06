@@ -39,14 +39,16 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
   const clock = () => replayClock ?? now();
   let replayId: string | undefined;
   const newId = () => replayId ?? randomUUID();
-  let desk = createDesk(fixture, clock, { publicUrl, newId });
+  // Decision 85: a person's chat actors, from the actor map, so Steve can mention them.
+  const actorsOf = (personId: string) => Object.entries(actorMap()).filter(([, id]) => id === personId).map(([actor]) => actor);
+  let desk = createDesk(fixture, clock, { publicUrl, newId, actorsOf });
   const people = new Map(fixture.people.map((person) => [person.id, person]));
   let log: DeskLog | null = null;
   let tag: string | null = null;
 
   function replay(next: DeskLog) {
     replayClock = next.started_at;
-    const fresh = createDesk(fixture, clock, { publicUrl, newId });
+    const fresh = createDesk(fixture, clock, { publicUrl, newId, actorsOf });
     for (const write of next.writes) {
       const person = people.get(write.person);
       if (!person) continue;

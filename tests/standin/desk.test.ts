@@ -128,7 +128,8 @@ test("a decision waits for the first approver and only the assignee can complete
     key: "review-c101", body: { version: "1", choice_id: "a" },
   });
   assert.equal(proposed.outcome, "awaiting_approval");
-  assert.deepEqual(proposed.next, { id: "p-approver", display_name: "Ilya Brandt" });
+  // Decision 85: a person carries the chat actors the desk knows them by.
+  assert.deepEqual(proposed.next, { id: "p-approver", display_name: "Ilya Brandt", actors: [approver] });
   assert.deepEqual((await waitingFor(approver)).map(({ id }) => id), ["c-101"]);
   const forwarded = await getCard("c-101", approver);
   assert.equal(forwarded.state, "awaiting_approval");
@@ -205,7 +206,7 @@ test("escalation validates its reason, grants limited actions, and activity pres
     key: "escalate-c102", body: { version: "1", action: "escalate", reason_id: "r-legal" },
   });
   assert.equal(escalated.outcome, "escalated");
-  assert.deepEqual(escalated.next, { id: "p-legal", display_name: "Priya Nair" });
+  assert.deepEqual(escalated.next, { id: "p-legal", display_name: "Priya Nair", actors: [legal] });
   assert.deepEqual((await waitingFor(legal)).map(({ id }) => id), ["c-102"]);
   assert.deepEqual((await waitingFor(reviewer)).map(({ id }) => id), ["c-101", "c-103"]);
   const forwarded = await getCard("c-102", legal);

@@ -97,8 +97,8 @@ const notFound = () => new DeskError(404, { code: "not_found", message: "This ca
 const invalidRequest = (message: string) => new DeskError(422, { code: "invalid_request", message });
 const actorPattern = /^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$/;
 
-function personView({ id, display_name }: Person): Person {
-  return { id, display_name };
+function personView({ id, display_name }: Person, actors: string[] = []): Person {
+  return { id, display_name, ...(actors.length && { actors }) };
 }
 
 function isWaiting(card: DeskCard) {
@@ -139,12 +139,15 @@ export type DeskOptions = {
   publicUrl?: string;
   /** Receipt ids; a replay passes the logged ones so receipts keep their ids. */
   newId?: () => string;
+  /** Decision 85: the chat actors a person is known by, so a person can be mentioned. */
+  actorsOf?: (personId: string) => string[];
 };
 
 /** The stand-in's card page path. Only the desk knows this format; Steve asks `resolveLink`. */
 export const CARD_PAGE_PATH = "/desk/cards/";
 
-export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl, newId = randomUUID }: DeskOptions = {}) {
+export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl, newId = randomUUID, actorsOf }: DeskOptions = {}) {
+  const view = (person: Person) => personView(person, actorsOf?.(person.id));
   const base = publicUrl ? new URL(publicUrl) : undefined;
   // Card pages sit under the public address's own path, so a hosted desk can live under a prefix.
   const pagePrefix = (base?.pathname.replace(/\/?$/, "") ?? "") + CARD_PAGE_PATH;
@@ -258,7 +261,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
   }
 
   /** Decision 80: every actor mapped to one of these people. */
-  function actorsOf(ids: string[], actors: ActorMap) {
+  function roomActors(ids: string[], actors: ActorMap) {
     return Object.entries(actors).filter(([actor, id]) => actorPattern.test(actor) && ids.includes(id)).map(([actor]) => actor);
   }
 
@@ -272,8 +275,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       const held = (card: DeskCard) => Boolean(card.heldReason) || card.state === "held";
       return {
         id: room.id, name: room.name, purpose: room.purpose, kind: room.kind,
-        members: actorsOf(room.people, actors),
-        managers: actorsOf(room.managers, actors),
+        members: roomActors(room.people, actors),
+        managers: roomActors(room.managers, actors),
         card_ids: routed.map((card) => card.summary.id),
         ...(room.kind === "report" && { counts: {
           waiting: all.filter((card) => isWaiting(card) && card.state === "waiting" && !held(card)).length,
@@ -439,10 +442,10 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       card_id: id,
       action,
       outcome,
-      actor: personView(person),
+      actor: view(person),
       at,
       summary: `${person.display_name} ${summary} · ${at.slice(11, 16)}`,
-      next: next ? personView(next) : null,
+      next: next ? view(next) : null,
       // Decision 83: an escalation or a decline has no undo window on this desk.
       ...(action !== "escalate" && action !== "decline" && { undo_until: new Date(now() + UNDO_MINUTES * 60_000).toISOString() }),
     };
@@ -482,10 +485,10 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       card_id: card.summary.id,
       action: "undo",
       outcome: "undone",
-      actor: personView(person),
+      actor: view(person),
       at,
       summary: `${person.display_name} undid their last action · ${at.slice(11, 16)}`,
-      next: next ? personView(next) : null,
+      next: next ? view(next) : null,
     };
     card.receipts.push(receipt);
     writes.set(key, { actor, personId: person.id, signature, receipt });
@@ -643,7 +646,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     checked(card.group, body.text);
     const number = card.choices.filter(({ id: choiceId }) => choiceId.startsWith("s-")).length + 1;
     card.choices = [...card.choices, {
-      id: `s-${number}`, label: `Suggested by ${person.display_name}`, text: body.text, suggested_by: personView(person),
+      id: `s-${number}`, label: `Suggested by ${person.display_name}`, text: body.text, suggested_by: view(person),
     }];
     card.summary.version = String(Number(card.summary.version) + 1);
     proposals.set(key!, { actor, personId: person.id, signature, cardId: id });
@@ -667,10 +670,11 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       decline_reasons: card.group.decline_reasons,
       hold_note_required: card.group.hold_note_required,
       history_note: card.historyNote,
+      ...(card.waitingOn && people.get(card.waitingOn) && { waiting_on: view(people.get(card.waitingOn)!) }),
       ...(card.replyTo && { reply_to: card.replyTo }),
       ...(cardLink(id) && { link: cardLink(id) }),
       ...(claimedBy && card.claim && {
-        claimed_by: { person: personView(claimedBy), until: new Date(card.claim.until).toISOString() },
+        claimed_by: { person: view(claimedBy), until: new Date(card.claim.until).toISOString() },
       }),
     };
   }

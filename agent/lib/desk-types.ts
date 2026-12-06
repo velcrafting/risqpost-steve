@@ -10,6 +10,7 @@ export type Digest = {
 export type Person = {
   "id": string;
   "display_name": string;
+  "actors"?: Array<string>;
 };
 
 export type CardSummary = {
@@ -64,6 +65,7 @@ export type Card = {
   "link"?: string | null;
   "claimed_by"?: Claim | null;
   "reply_to"?: ChatPlace | null;
+  "waiting_on"?: Person | null;
 };
 
 export type CheckResult = {
