@@ -147,7 +147,7 @@ async function waitingFor(command: SlackSlashCommand, teamId: string, now: Date)
 
 /** Decision 78: the easter egg. Ask Steve for "the other Steve". */
 export const NOT_THAT_STEVE = [
-  "Not that Steve. I'm St. Eve, patron saint of cross-functional work. I bring you the decision; you make it.",
+  "Not that Steve. I'm St. Eve, patron saint of informed decisions. I bring you the decision; you make it.",
   "You're thinking of another Steve. This one has never given a keynote. He files your approvals, with a receipt.",
   "Wrong Steve. The others get standing ovations. I get a queue, and I've never missed a deadline in it.",
   "There are a lot of Steves. Only one reads the rules before he speaks, and he's typing this.",

@@ -112,6 +112,8 @@ test("the Slack manifest carries Steve's identity within Slack's limits", () => 
   assert.ok(info.long_description.length >= 175 && info.long_description.length <= 4000);
   assert.match(info.background_color, /^#[0-9a-f]{6}$/i);
   assert.match(info.description, /St\. Eve/);
+  // Decision 100: the tagline the owner chose on 7 December 2026.
+  assert.match(info.description, /^St\. Eve, patron saint of informed decisions\./);
   assert.equal(manifest.features.bot_user.display_name, "Steve");
 });
 
