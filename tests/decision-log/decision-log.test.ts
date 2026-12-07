@@ -61,3 +61,13 @@ test("the log shows typed text as text and groups by day, newest first", () => {
   assert.ok(lines.indexOf("## 2026-12-03") < lines.indexOf("## 2026-12-01"));
   assert.ok(lines.includes("- 10:30 UTC · **Refund\\_policy** · Decided → Ana \\*Bold\\*: \\# not a heading \\<!here\\>"));
 });
+
+// Seen live: the desk's summary ends with its own time, so the line said it twice.
+test("a log line gives its time once, even when the desk's summary ends with it", () => {
+  const person = { id: "p-x", display_name: "Ana" };
+  const markdown = drawDecisionLog(
+    [{ id: "r1", card_id: "c-9", action: "decide", outcome: "done", actor: person, at: "2026-12-03T10:30:00Z", summary: "Ana approved the reply · 10:30" }],
+    new Map([["c-9", "Refund"]]), new Date("2026-12-04T12:00:00Z"),
+  );
+  assert.ok(markdown.split("\n").includes("- 10:30 UTC · **Refund** · Decided: Ana approved the reply"), markdown);
+});

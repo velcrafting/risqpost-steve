@@ -7,6 +7,7 @@
 import type { SlackHandle } from "eve/channels/slack";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
+import { withoutClock } from "./canvas.ts";
 
 export const LOG_DAYS = 7;
 const DAY = 24 * 60 * 60_000;
@@ -43,7 +44,7 @@ export function drawDecisionLog(receipts: Receipt[], titles: Map<string, string>
       const title = titles.get(receipt.card_id) ?? receipt.card_id;
       const next = receipt.next ? ` → ${escapeMarkdown(receipt.next.display_name)}` : "";
       // The desk's summary already says who did what; Steve adds the card and who has it next.
-      lines.push(`- ${receipt.at.slice(11, 16)} UTC · **${escapeMarkdown(title)}** · ${ACTIONS[receipt.outcome]}${next}: ${escapeMarkdown(receipt.summary)}`);
+      lines.push(`- ${receipt.at.slice(11, 16)} UTC · **${escapeMarkdown(title)}** · ${ACTIONS[receipt.outcome]}${next}: ${escapeMarkdown(withoutClock(receipt.summary))}`);
     }
   }
   return lines.join("\n");

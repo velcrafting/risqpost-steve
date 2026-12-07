@@ -124,3 +124,19 @@ test("Monday's brief covers the week; other weekdays, the day", () => {
   assert.equal(scheduledPeriod(new Date("2026-12-07T08:30:00Z")), "week");
   assert.equal(scheduledPeriod(new Date("2026-12-08T08:30:00Z")), "day");
 });
+
+// Seen live: "median 3795 min", and "due 02:28 UTC" for a card due days ago.
+test("a long median reads in hours or days, and a due time carries its day and says when it has passed", () => {
+  assert.match(headline({ ...facts, medianMinutes: 45 }), /median 45 min/);
+  assert.match(headline({ ...facts, medianMinutes: 150 }), /median 2\.5 h/);
+  assert.match(headline({ ...facts, medianMinutes: 3795 }), /median 2\.6 days/);
+  assert.match(templateNarrative({ ...facts, medianMinutes: 3795 }), /a median of 2\.6 days from arrival/);
+  const markdown = drawBrief({ ...facts, waiting: [
+    { title: "Late one", due_at: "2026-11-30T02:28:00Z", urgent: false },
+    { title: "Later today", due_at: "2026-12-02T18:00:00Z", urgent: false },
+    { title: "Tomorrow", due_at: "2026-12-03T09:15:00Z", urgent: true },
+  ] }, "Calm.", new Date(now));
+  assert.match(markdown, /^- \*\*Late one\*\* · ⏰ overdue, due 30 Nov 02:28 UTC$/m);
+  assert.match(markdown, /^- \*\*Later today\*\* · due 18:00 UTC$/m);
+  assert.match(markdown, /^- 🔴 \*\*Tomorrow\*\* · due 3 Dec 09:15 UTC$/m);
+});

@@ -80,10 +80,27 @@ export function briefFacts(period: Period, receipts: Receipt[], cards: Map<strin
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const tenths = (value: number) => String(Math.round(value * 10) / 10);
+
+/** A span of minutes as people say it: "45 min", "2.5 h", "2.6 days". */
+function span(minutes: number, { long = false } = {}) {
+  if (minutes < 90) return long ? plural(minutes, "minute") : `${minutes} min`;
+  if (minutes < 48 * 60) return long ? `${tenths(minutes / 60)} hours` : `${tenths(minutes / 60)} h`;
+  return `${tenths(minutes / 1440)} days`;
+}
+
+/** "due 18:00 UTC" today, "due 3 Dec 09:15 UTC" on another day, and overdue once it has passed. */
+function dueLine(dueAt: string, now: Date) {
+  const due = new Date(dueAt);
+  const day = due.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
+    ? "" : `${due.getUTCDate()} ${due.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} `;
+  const when = `due ${day}${clock(dueAt)}`;
+  return due.getTime() < now.getTime() ? `⏰ overdue, ${when}` : when;
+}
 
 /** "Support this week: 4 decisions, median 12 min, 1 escalation, 0 misses". */
 export function headline(facts: BriefFacts) {
-  const median = facts.medianMinutes === null ? "no median yet" : `median ${facts.medianMinutes} min`;
+  const median = facts.medianMinutes === null ? "no median yet" : `median ${span(facts.medianMinutes)}`;
   return `${facts.scope} ${PERIOD_WORDS[facts.period]}: ${plural(facts.decisions, "decision")}, ${median}, ${plural(facts.escalations, "escalation")}, ${facts.misses === 1 ? "1 miss" : `${facts.misses} misses`}`;
 }
 
@@ -92,7 +109,7 @@ export function templateNarrative(facts: BriefFacts) {
   const lead = facts.load[0];
   return [
     `${facts.scope} made ${plural(facts.decisions, "decision")} ${PERIOD_WORDS[facts.period]}`
-      + (facts.medianMinutes === null ? "." : `, with a median of ${facts.medianMinutes} minutes from arrival to decision.`),
+      + (facts.medianMinutes === null ? "." : `, with a median of ${span(facts.medianMinutes, { long: true })} from arrival to decision.`),
     facts.escalations ? `${plural(facts.escalations, "card")} went up for another view.` : "Nothing needed escalating.",
     facts.misses ? `${plural(facts.misses, "deadline")} slipped.` : "No deadline slipped.",
     lead ? `${lead.name} carried the most, with ${plural(lead.actions, "action")}.` : "",
@@ -147,7 +164,7 @@ export function drawBrief(facts: BriefFacts, narrative: string, now: Date): stri
     "## Risks caught before anything went out", "",
     ...(facts.risks.length ? facts.risks.map(risk => `- ${clock(risk.at)} · **${escapeCanvas(risk.title)}** · ${escapeCanvas(withoutClock(risk.what))}`) : ["None in this period."]), "",
     "## Waiting on you", "",
-    ...(facts.waiting.length ? facts.waiting.map(card => `- ${card.urgent ? "🔴 " : ""}**${escapeCanvas(card.title)}**${card.due_at ? ` · due ${clock(card.due_at)}` : ""}`) : ["Nothing. Even St. Eve takes the afternoon off."]), "",
+    ...(facts.waiting.length ? facts.waiting.map(card => `- ${card.urgent ? "🔴 " : ""}**${escapeCanvas(card.title)}**${card.due_at ? ` · ${dueLine(card.due_at, now)}` : ""}`) : ["Nothing. Even St. Eve takes the afternoon off."]), "",
   ];
   if (facts.results?.length) {
     lines.push("## How it landed", "",

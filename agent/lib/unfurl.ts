@@ -9,7 +9,7 @@ import type { SlackInboundEventContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
 import { CARD_ACTIONS, encodeCardRef } from "./card-actions.ts";
 import { escapeSlack, localTime } from "./cards.ts";
-import { desk } from "./desk-client.ts";
+import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card } from "./desk-types.ts";
 import { isDirectMessage } from "./slack-post.ts";
 import { cardEntity, workObjectsOn } from "./work-objects.ts";
@@ -95,8 +95,9 @@ export async function handleLinkShared(ctx: SlackInboundEventContext): Promise<b
       unfurls[url] = inOwnDm ? drawFullUnfurl(card) : drawPlainUnfurl(card);
       // Decision 94: the same card as a Work Object, as full as the preview may be.
       if (workObjectsOn()) entities.push(cardEntity(card, url, { full: inOwnDm }));
-    } catch {
-      // Not a card, or not one this person can see: no preview.
+    } catch (error) {
+      // Not a card, or not one this person can see: no preview. The code only, never the link or the card.
+      console.info("Unfurl skipped", { code: error instanceof DeskProblem ? error.problem.code : "unreachable" });
     }
   }
   if (!Object.keys(unfurls).length) {
