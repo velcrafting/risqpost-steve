@@ -85,6 +85,7 @@ Set `EVE_TELEMETRY_DISABLED=1` for eve commands to disable CLI usage telemetry.
 | `agent/` | Steve, as an eve agent |
 | `desks/` | Made-up data for each desk |
 | `docs/plan/` | The build plan, one brief per package |
+| `docs/features.md` | Every feature: what you see, how it works, which eve pieces carry it, live status |
 | `docs/decisions.md` | Dated decisions |
 
 ## Licence
