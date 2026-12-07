@@ -126,7 +126,7 @@ test("the demo desk is the first desk with an overdue and an at-risk card added"
   assert.deepEqual({ ...demo, cards: [], rooms: [] }, { ...risqpost, cards: [], rooms: [] });
   assert.deepEqual(demo.cards.filter(card => risqpost.cards.some(({ id }) => id === card.id)), risqpost.cards);
   const care = demo.rooms.find(({ id }) => id === "room-care");
-  assert.deepEqual(care?.cards.slice(-2), ["c-105", "c-106"]);
+  assert.deepEqual(care?.cards?.slice(-2), ["c-105", "c-106"]);
   const standin = createStandin({ fixture: demo as Fixture, actors: {}, token: "demo-credential" });
   assert.ok(standin);
 });

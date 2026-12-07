@@ -17,7 +17,7 @@ import firstDesk from "../../desks/risqpost/fixtures/desk.json" with { type: "js
 import secondDesk from "../../desks/invoices/fixtures/desk.json" with { type: "json" };
 // Decision 101: the first desk plus an overdue and an at-risk card, for filming the demo.
 import demoDesk from "../../desks/risqpost/fixtures/demo.json" with { type: "json" };
-import { createStandin, resultsMinutes, ROLE_PATH, SPIKE_PATH, standinEvents } from "../../standin/server.ts";
+import { createStandin, RESET_PATH, resultsMinutes, ROLE_PATH, SPIKE_PATH, standinEvents } from "../../standin/server.ts";
 import { blobStore } from "../../standin/store.ts";
 import type { ActorMap, Fixture } from "../../standin/desk.ts";
 
@@ -110,6 +110,7 @@ export default defineChannel({
     write("/v1/schedule/:itemId/actions"),
     api(ROLE_PATH, "PUT"),
     write(SPIKE_PATH),
+    write(RESET_PATH),
     // A card's public page, for link previews: /eve/v1/desk/cards/<id>.
     { method: "GET", path: DESK_ROUTE + "/cards/:id", handler: (request) => forward(request, PAGE_BASE) },
   ],
