@@ -12,7 +12,7 @@
  */
 import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, userOf, withoutClock, writeChannelCanvas } from "./canvas.ts";
+import { canvasPerson, clock, topicText, CANVAS_FOOTER, escapeCanvas, userOf, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
 import { sharedReceipts } from "./command-center.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
@@ -263,7 +263,7 @@ export async function refreshWarRoom(request: Request, room: WarRoom, channel: s
     const written = await writeChannelCanvas(request, channel, `War room · ${room.group}`, drawIncident(incident, me.teamId, now));
     const next = liveTopic(startedAt);
     // Each topic change shows in the channel, so it is set only when it differs.
-    if (topic !== next) await call(request, "conversations.setTopic", { channel, topic: next });
+    if (topicText(topic) !== next) await call(request, "conversations.setTopic", { channel, topic: next });
     return "problem" in written ? "failed" : "refreshed";
   } catch {
     return "failed";

@@ -29,6 +29,14 @@ export function canvasPerson(person: Pick<Person, "display_name" | "actors"> | n
   return user ? `![](@${user})` : escapeCanvas(person.display_name) || "—";
 }
 
+const SHORTCODES: Record<string, string> = {
+  ":red_circle:": "🔴", ":large_orange_circle:": "🟠", ":large_green_circle:": "🟢", ":white_check_mark:": "✅",
+};
+
+/** Decision 99: a topic as Steve writes it. Slack answers with emoji as shortcodes, such as ":red_circle:". */
+export const topicText = (topic: string | undefined) =>
+  (topic ?? "").replace(/:(red_circle|large_orange_circle|large_green_circle|white_check_mark):/g, code => SHORTCODES[code] ?? code).trim();
+
 /** "14:30 UTC". */
 export const clock = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
 

@@ -184,3 +184,23 @@ test("an edit saved in the flexpane is checked by the desk, then filed as the pe
   assert.notEqual(after.version, "1");
   assert.notEqual(after.state, "waiting");
 });
+
+// Decision 99: found live on 7 December 2026. Slack refused every Work Object
+// with "steve.card": `external_ref.type` must match the pattern Slack gave.
+test("the Work Object reference type is one Slack accepts", () => {
+  assert.match(REF_TYPE, /^[0-9a-zA-Z\-_:!/=]+$/);
+});
+
+test("when Slack refuses the Work Object, the card link still gets its plain preview", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const steve = await startSteve(t, {
+    actors: { [reviewer]: "p-reviewer" }, now, publicUrl, env: { STEVE_WORK_OBJECTS: "1" },
+    reply: (method, body) => method === "chat.unfurl" && body.metadata ? { ok: false, error: "error_processing_metadata" } : { ok: true },
+  });
+  await steve.event(shared("C0SHARED", link("c-101")));
+  const unfurls = steve.calls.filter(call => call.method === "chat.unfurl");
+  assert.equal(unfurls.length, 2);
+  assert.ok(unfurls[0].body.metadata, "the Work Object is tried first");
+  assert.equal(unfurls[1].body.metadata, undefined, "then the preview alone");
+  assert.deepEqual(Object.keys(parse(unfurls[1].body.unfurls)), [link("c-101")]);
+});

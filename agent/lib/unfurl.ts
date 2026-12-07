@@ -107,7 +107,13 @@ export async function handleLinkShared(ctx: SlackInboundEventContext): Promise<b
   const target = event.unfurl_id && event.source
     ? { unfurl_id: event.unfurl_id, source: event.source }
     : { channel: event.channel, ts: event.message_ts };
-  const sent = await ctx.slack.request("chat.unfurl", { ...target, unfurls, ...(entities.length && { metadata: { entities } }) }).catch(() => ({ ok: false }));
-  console.info("Unfurl", { unfurled: Object.keys(unfurls).length, sent: sent.ok === true, inOwnDm, workObjects: entities.length });
+  const unfurl = (extra: Record<string, unknown>) => ctx.slack.request("chat.unfurl", { ...target, unfurls, ...extra })
+    .catch(() => ({ ok: false, error: "unreachable" })) as Promise<{ ok?: boolean; error?: string }>;
+  let sent = await unfurl(entities.length ? { metadata: { entities } } : {});
+  // Decision 99: a Work Object Slack refuses never costs the card its plain preview.
+  const refused = entities.length && sent.ok !== true ? sent.error ?? "unknown" : undefined;
+  if (refused) sent = await unfurl({});
+  console.info("Unfurl", { unfurled: Object.keys(unfurls).length, sent: sent.ok === true, inOwnDm, workObjects: entities.length,
+    ...(refused && { workObjectRefused: refused }), ...(sent.ok !== true && { error: sent.error ?? "unknown" }) });
   return true;
 }

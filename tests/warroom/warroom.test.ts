@@ -7,6 +7,7 @@ import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, readTrail, setTrailStore } from "../../agent/lib/card-trail.ts";
 import type { WarRoom } from "../../agent/lib/desk-types.ts";
+import { topicText } from "../../agent/lib/canvas.ts";
 import { elapsed, liveClock, liveTopic, pickWarRoom, syncWarRooms, WARROOM_ACTIONS, WARROOM_PURPOSE, warRoomName } from "../../agent/lib/warroom.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import { signingSecret, startSteve } from "../support/harness.ts";
@@ -82,10 +83,13 @@ test("a crisis the desk flags opens the war room by itself; activity fills the t
   const escalated = await steve.deskWrite("/v1/cards/c-102/actions", reviewer, { version: "1", action: "escalate", reason_id: "r-legal" });
   assert.equal(escalated.status, 200);
   assert.deepEqual(await syncWarRooms(botRequest, new Date(now + 42 * 60_000)), ["refreshed"]);
+  // Decision 99: Slack keeps the topic with shortcodes; Steve still sees it as the same topic.
+  world.byName(name)!.topic = ":red_circle: Live since 14:02 UTC";
+  assert.deepEqual(await syncWarRooms(botRequest, new Date(now + 50 * 60_000)), ["refreshed"]);
   // Decision 98: the topic was set once, on open; the running clock is in the canvas only.
-  assert.equal(world.byName(name)!.topic, "🔴 Live since 14:02 UTC");
+  assert.equal(topicText(world.byName(name)!.topic), "🔴 Live since 14:02 UTC");
   assert.equal(steve.calls.filter(({ method }) => method === "conversations.setTopic").length, 1, "no topic line while the room is live");
-  assert.match(canvas(), /🔴 Live · 00:42 in/);
+  assert.match(canvas(), /🔴 Live · 00:50 in/);
   assert.match(canvas(), /- 14:02 UTC \(\+00:00\) · Mara Quill escalated/);
   // The reviewer acted, so their role is ticked.
   assert.match(canvas(), /- \[x\] Responder: !\[\]\(@UREVIEW\) · acted 14:02 UTC/);
@@ -148,6 +152,9 @@ test("names, clocks and picking a war room", () => {
   assert.equal(elapsed(125), "02:05");
   assert.equal(liveClock(now, new Date(now + 42 * 60_000)), "🔴 Live · 00:42 in");
   assert.equal(liveTopic(now), "🔴 Live since 14:02 UTC", "the same at any later time; the channel's name carries the day");
+  // Decision 99: Slack answers a topic with its emoji as shortcodes.
+  assert.equal(topicText(":red_circle: Live since 14:02 UTC"), "🔴 Live since 14:02 UTC");
+  assert.equal(topicText(":white_check_mark: Stood down · 01:30"), "✅ Stood down · 01:30");
   const room = (id: string, crisis: boolean): WarRoom => ({ id, group: id.toUpperCase(), slug: id, crisis, card_ids: [], responders: [], execs: [], managers: [] });
   const rooms = [room("one", false), room("two", true)];
   assert.equal(pickWarRoom(rooms, "TWO")?.id, "two");

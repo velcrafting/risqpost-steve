@@ -179,7 +179,7 @@ Each card gives: what you see, what it means for you, how it works, and the eve 
 | Claims ("You're on it"), Watch | ✅ | |
 | How it landed | ✅ | |
 | Live redraw of cards | ✅ | Your private `/steve` list is not redrawn, by design |
-| Home tab: member, manager, executive | ⏳ | Manager names teammates by name (seen live). The executive view says "stood down today" once decision 97 is deployed |
+| Home tab: member, manager, executive | ✅ | Manager names teammates by name. The executive view says "war room stood down today" (seen live after decision 97) |
 | What's waiting shortcut | ✅ | |
 | `/steve`, `/steve time`, `/steve log`, `/steve steve` | ✅ | One time per log line (decision 96, seen live) |
 | `/steve bookmark` | — | Not run in this audit; covered by tests |
@@ -189,11 +189,11 @@ Each card gives: what you see, what it means for you, how it works, and the eve 
 | Assistant panel, drafting from a thread | ✅ | Seen live in the developer sandbox: draft, card, approved reply in the thread. The approval reads as the reply and authors are named once decision 98 is deployed |
 | Link step for an unknown person | — | Needs a person the desk does not know; covered by tests |
 | Connect, rooms, HQ, welcome | ✅ | |
-| Command centers | ⏳ | Redrawn seconds after a desk change event (seen live). Once decision 98 is deployed: redrawn after a decision made in Steve, a topic set only on a level change, and a due time on another day shown with its day |
-| War room, spike | ✅ | Its topic is set once on open and once on stand-down, with the clock in the canvas, once decision 98 is deployed |
+| Command centers | ✅ | Seen live after decision 98: redrawn about 10 seconds after a decision made in Steve, a topic line only when the level changed (hot to calm), and "5 Dec 01:28 UTC" for a due time on another day |
+| War room, spike | ⏳ | Opened `-3` live. Its topic still showed a line at each refresh, since Slack keeps it with shortcodes; decision 99 fixes the comparison |
 | Spike reopens a stood-down room | ✅ | Opened `-2` live |
 | Executive brief | ⏳ | Headline and due days seen live; the paragraph says the median in days once decision 97 is deployed |
-| Content calendar | ⏳ | Dates look ahead (seen live). A List made before decision 95 gets HQ access once decision 97 is deployed |
-| Work Objects | ⏳ | `STEVE_WORK_OBJECTS=1` is set; it takes effect at the next deploy |
+| Content calendar | ✅ | Dates look ahead. Both Lists open view-only from the HQ bookmarks (seen live after decision 97) |
+| Work Objects | ⏳ | On since the 7 December deploy. Slack refused the reference type `steve.card`, so no preview showed; decision 99 fixes it (Slack accepts the new type in a replay). The side panel and edits wait for that deploy |
 
-**The numbers.** eve 1.9.0. Desk contract 0.15.0. 257 tests: 256 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.
+**The numbers.** eve 1.9.0. Desk contract 0.15.0. 259 tests: 258 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.

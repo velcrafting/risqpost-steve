@@ -11,7 +11,7 @@
  */
 import type { SlackHandle } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { canvasPerson, clock, dayClock, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
+import { canvasPerson, clock, dayClock, topicText, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { readTrail } from "./card-trail.ts";
 import { desk } from "./desk-client.ts";
 import type { Card, CardResult, Receipt, Room } from "./desk-types.ts";
@@ -215,7 +215,7 @@ export function topicLevel(picture: Pick<RoomPicture, "rows">, now: Date): Topic
 
 /** The level a topic line shows, in today's wording or decision 88's ("🔴 2 urgent · oldest 42m"). */
 export function levelOfTopic(topic: string | undefined): TopicLevel | undefined {
-  const value = (topic ?? "").replace(/^:red_circle:/, "🔴").replace(/^:large_orange_circle:/, "🟠").replace(/^:large_green_circle:/, "🟢").trim();
+  const value = topicText(topic);
   if (/^🟢 Inbox zero/.test(value)) return "zero";
   if (value.startsWith("🔴")) return /urgent/.test(value) ? "urgent" : "hot";
   if (value.startsWith("🟠")) return "busy";

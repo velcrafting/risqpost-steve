@@ -20,7 +20,8 @@ import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card, Receipt } from "./desk-types.ts";
 
 export const ENTITY_TYPE = "slack#/entities/task";
-export const REF_TYPE = "steve.card";
+/** Decision 99: Slack takes only letters, digits and - _ : ! / = here, so no dot. */
+export const REF_TYPE = "steve:card";
 export const WORDING = "wording";
 const TEXT_LIMIT = 3000;
 
