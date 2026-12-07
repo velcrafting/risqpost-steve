@@ -4,8 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
-import { roomTopic } from "../../agent/lib/command-center.ts";
+import { levelOfTopic, refreshCommandCenters, roomTopic } from "../../agent/lib/command-center.ts";
 import type { Card, Room } from "../../agent/lib/desk-types.ts";
 import { drawWelcome, HUB_ACTIONS, HUB_NAME } from "../../agent/lib/hub.ts";
 import { ROOM_ACTIONS } from "../../agent/lib/rooms.ts";
@@ -37,9 +38,28 @@ async function setUp(t: TestContext) {
 
 test("setting rooms up gives each room a live topic line", async t => {
   const { world } = await setUp(t);
-  assert.equal(world.byName("steve-escalations")!.topic, "🔴 1 urgent · oldest 5m");
-  assert.equal(world.byName("steve-customer-care")!.topic, "🟢 2 waiting · oldest 30m");
+  assert.equal(world.byName("steve-escalations")!.topic, "🔴 Hot · urgent waiting");
+  assert.equal(world.byName("steve-customer-care")!.topic, "🟢 Calm");
   assert.equal(world.byName("steve-report")!.topic, "", "a report room keeps its own topic");
+});
+
+// Decision 98: Slack shows a line for every topic change, so the topic changes only with the room's level.
+test("a change that keeps the room's level sets no topic, and decision 88's topics are read by their level", async t => {
+  const { steve, world } = await setUp(t);
+  const topics = () => steve.calls.filter(({ method }) => method === "conversations.setTopic").length;
+  const before = topics();
+  // Minutes pass and the oldest card ages: nothing to say in the channel.
+  t.mock.timers.setTime(now + 2 * 60_000);
+  await refreshCommandCenters(botRequest, new Date(now + 2 * 60_000), { topic: true });
+  assert.equal(topics(), before);
+  // A topic from before decision 98 at the same level is left as it is.
+  world.byName("steve-escalations")!.topic = ":red_circle: 1 urgent · oldest 5m";
+  await refreshCommandCenters(botRequest, new Date(now + 2 * 60_000), { topic: true });
+  assert.equal(topics(), before);
+  assert.equal(levelOfTopic("🔴 3 waiting · oldest 2h"), "hot");
+  assert.equal(levelOfTopic("🟢 2 waiting · oldest 30m"), "calm");
+  assert.equal(levelOfTopic("🟢 Inbox zero"), "zero");
+  assert.equal(levelOfTopic("Something a person typed"), undefined);
 });
 
 test("/steve hub makes a public lobby with the directory, join buttons and the same bookmarks in every room", async t => {
@@ -134,8 +154,8 @@ test("topic lines and the executive's welcome, drawn from nothing", () => {
   const at = new Date(now);
   const seen = (priority: Card["priority"], arrived: number) => ({ priority, due_at: null, item: { text: "", at: new Date(now - arrived * 60_000).toISOString() } }) as unknown as Card;
   assert.equal(roomTopic({ rows: [] }, at), "🟢 Inbox zero");
-  assert.equal(roomTopic({ rows: [{ id: "a", card: null, seen: seen("urgent", 42) }, { id: "b", card: null, seen: seen("urgent", 3) }, { id: "c", card: null, seen: seen("normal", 1) }] }, at), "🔴 2 urgent · oldest 42m");
-  assert.equal(roomTopic({ rows: [1, 2, 3].map(n => ({ id: String(n), card: null, seen: seen("normal", 125) })) }, at), "🟠 3 waiting · oldest 2h");
+  assert.equal(roomTopic({ rows: [{ id: "a", card: null, seen: seen("urgent", 42) }, { id: "b", card: null, seen: seen("urgent", 3) }, { id: "c", card: null, seen: seen("normal", 1) }] }, at), "🔴 Hot · urgent waiting");
+  assert.equal(roomTopic({ rows: [1, 2, 3].map(n => ({ id: String(n), card: null, seen: seen("normal", 125) })) }, at), "🟠 Busy");
   const room = { id: "r", name: "steve-room", purpose: "A room.", kind: "topic", members: [], managers: [], card_ids: [] } as Room;
   assert.match(text(drawWelcome(room, "G1", "executive", 0)), /You're here as an executive/);
 });

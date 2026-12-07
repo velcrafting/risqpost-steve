@@ -4,6 +4,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { SlackInteractionCard } from "eve/channels/slack";
+import { approvalRenderer, readableApproval } from "../../agent/lib/approval-cards.ts";
 import { sendApprovedReply } from "../../agent/lib/card-actions.ts";
 import type { Card, Problem, Receipt } from "../../agent/lib/desk-types.ts";
 import { viewedFrom, viewedGuidance } from "../../agent/lib/viewed-context.ts";
@@ -132,7 +134,7 @@ test("read_conversation reads only for a member of the conversation, oldest firs
     if (method === "conversations.members") return Response.json({ ok: true, members });
     if (method === "conversations.replies") {
       return Response.json({ ok: true, messages: [
-        { user: "UCUSTOMER", text: "My order never arrived.", ts: "1796400000.000100" },
+        { user: "UCUSTOMER", text: "My order never arrived.", ts: "1796400000.000100", user_profile: { display_name: "", real_name: "Kit Marlow" } },
         { user: "UREVIEW", text: "Checking.", ts: "1796400060.000200" },
       ] });
     }
@@ -153,6 +155,8 @@ test("read_conversation reads only for a member of the conversation, oldest firs
   assert.equal(thread.read, true);
   assert.deepEqual(thread.reply_to, place);
   assert.deepEqual((thread.messages as { text: string }[]).map(({ text }) => text), ["My order never arrived.", "Checking."]);
+  // Decision 98: the author by the name Slack gives, else the member id.
+  assert.deepEqual((thread.messages as { author: string }[]).map(({ author }) => author), ["Kit Marlow", "UREVIEW"]);
   assert.ok(seen.every(({ token }) => token?.endsWith(" sandbox-credential")));
 
   const channel = await run({ channel: "G0CARE" });
@@ -166,4 +170,29 @@ test("read_conversation reads only for a member of the conversation, oldest firs
   assert.deepEqual(seen.slice(before).map(({ method }) => method), ["conversations.members"]);
 
   await assert.rejects(run({ channel: "G0CARE" }, null), /person he can identify/);
+});
+
+// Decision 98: the approval for a drafted reply reads as the reply, not a request body.
+test("the approval for filing a draft or a suggestion shows the words, the place and how much was read", () => {
+  const draft = readableApproval("desk__proposeDraft", { body: {
+    text: "Sorry for the wait. We are on it.", reply_to: place,
+    conversation: [{ author: "Kit Marlow", text: "Where is my order?" }, { author: "UREVIEW", text: "Checking." }],
+  } });
+  assert.deepEqual(draft, {
+    "Reply to file": "Sorry for the wait. We are on it.",
+    "Where it goes": "A thread in <#G0CARE>, once the desk's approver says yes",
+    "Read for context": "2 messages from the thread",
+  });
+  assert.ok(!JSON.stringify(draft).includes("Where is my order?"), "the thread's words stay out of the card");
+  assert.deepEqual(readableApproval("desk__suggestEdit", { cardId: "d-2", body: { version: "3", text: "Sorry for the wait." } }),
+    { "Card": "d-2", "Suggested wording": "Sorry for the wait." });
+  assert.equal(readableApproval("desk__decide", { body: {} }), undefined);
+
+  const seen: unknown[] = [];
+  const next = (card: SlackInteractionCard) => { seen.push(card.interaction.call?.input); return { blocks: [] } as never; };
+  const card = (name: string, input: unknown) => ({ interaction: { call: { name, input } } }) as unknown as SlackInteractionCard;
+  approvalRenderer.interactionCard!(card("desk__decide", { body: { x: 1 } }), next);
+  approvalRenderer.interactionCard!(card("desk__proposeDraft", { body: { text: "Hi.", reply_to: place, conversation: [] } }), next);
+  assert.deepEqual(seen[0], { body: { x: 1 } }, "another tool's card is eve's own");
+  assert.equal((seen[1] as Record<string, string>)["Reply to file"], "Hi.");
 });

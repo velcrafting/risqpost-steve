@@ -191,19 +191,36 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
   return lines.join("\n");
 }
 
-/** "42m", "3h". */
-const age = (minutes: number) => minutes < 60 ? `${Math.max(0, Math.floor(minutes))}m` : `${Math.floor(minutes / 60)}h`;
+export type TopicLevel = "zero" | "calm" | "busy" | "hot" | "urgent";
+const TOPICS: Record<TopicLevel, string> = {
+  zero: "🟢 Inbox zero", calm: "🟢 Calm", busy: "🟠 Busy", hot: "🔴 Hot · overdue", urgent: "🔴 Hot · urgent waiting",
+};
 
-/** Decision 88: the room's live topic line, such as "🔴 3 urgent · oldest 42m". */
+/**
+ * Decision 88, changed by decision 98: the room's topic line names its level
+ * only, such as "🔴 Hot · urgent waiting". Slack shows a line in the channel for
+ * every topic change, so counts and ages live in the canvas, not the topic.
+ */
 export function roomTopic(picture: Pick<RoomPicture, "rows">, now: Date): string {
+  return TOPICS[topicLevel(picture, now)];
+}
+
+export function topicLevel(picture: Pick<RoomPicture, "rows">, now: Date): TopicLevel {
+  if (!picture.rows.length) return "zero";
   const cards = picture.rows.map(row => row.seen).filter((card): card is Card => Boolean(card));
-  if (!picture.rows.length) return "🟢 Inbox zero";
   const status = roomStatus(cards, now);
-  const urgent = cards.filter(card => card.priority === "urgent").length;
-  const arrived = cards.flatMap(card => card.item.at ? [Date.parse(card.item.at)] : []);
-  const oldest = arrived.length ? ` · oldest ${age((now.getTime() - Math.min(...arrived)) / 60_000)}` : "";
-  const count = status === "hot" && urgent ? `${urgent} urgent` : `${picture.rows.length} waiting`;
-  return `${STATUS_LABELS[status].split(" ")[0]} ${count}${oldest}`;
+  if (status === "hot") return cards.some(card => card.priority === "urgent") ? "urgent" : "hot";
+  return status;
+}
+
+/** The level a topic line shows, in today's wording or decision 88's ("🔴 2 urgent · oldest 42m"). */
+export function levelOfTopic(topic: string | undefined): TopicLevel | undefined {
+  const value = (topic ?? "").replace(/^:red_circle:/, "🔴").replace(/^:large_orange_circle:/, "🟠").replace(/^:large_green_circle:/, "🟢").trim();
+  if (/^🟢 Inbox zero/.test(value)) return "zero";
+  if (value.startsWith("🔴")) return /urgent/.test(value) ? "urgent" : "hot";
+  if (value.startsWith("🟠")) return "busy";
+  if (value.startsWith("🟢")) return "calm";
+  return undefined;
 }
 
 export type CenterResult = { room: Room; channel: string; outcome: string; status?: Status; waiting?: number; canvasId?: string };
@@ -217,10 +234,12 @@ export async function refreshCommandCenter(request: Request, room: Room, channel
     const picture = await pictureRoom(request, room, channel, me, now);
     const written = await writeChannelCanvas(request, channel, `Command center · #${room.name}`, drawCommandCenter(room, picture, me.teamId, now));
     if (topic && room.kind !== "report") {
-      const next = roomTopic(picture, now);
       const info = await request("conversations.info", { channel }).catch(() => ({ ok: false }) as Record<string, unknown>);
       const current = (info.channel as { topic?: { value?: string } } | undefined)?.topic?.value;
-      if (info.ok && current !== next) await request("conversations.setTopic", { channel, topic: next }).catch(() => undefined);
+      // Decision 98: only a change of level is worth the line Slack shows for a new topic.
+      if (info.ok && levelOfTopic(current) !== topicLevel(picture, now)) {
+        await request("conversations.setTopic", { channel, topic: roomTopic(picture, now) }).catch(() => undefined);
+      }
     }
     const status = roomStatus(picture.rows.map(row => row.seen).filter((card): card is Card => Boolean(card)), now);
     if ("problem" in written) return { room, channel, outcome: "failed", status, waiting: picture.rows.length };

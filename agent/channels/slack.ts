@@ -32,6 +32,7 @@ import { CONNECT_FORM, handleConnectView } from "../lib/connect.ts";
 import { CALENDAR_FORM, handleCalendarAction, handleMoveView } from "../lib/calendar.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
 import { handleEntityDetails, handleEntityEdit, isEntityView } from "../lib/work-objects.ts";
+import { approvalRenderer } from "../lib/approval-cards.ts";
 import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
 
@@ -40,7 +41,7 @@ export default slackChannel({
   credentials: { botToken: botTokenFor, webhookVerifier: verifySlackWorkspace },
   // Keep the wording prompt by the card and send write approvals by DM.
   approvalChannel: interaction => interaction.request.kind === "question" ? "ephemeral" : "direct-message",
-  renderers: [feedbackRenderer],
+  renderers: [approvalRenderer, feedbackRenderer],
   // Channel-first: in a channel or group DM, answer with counts only and send cards to the DM.
   onAppMention(ctx, message) {
     if (isDirectMessage(message.channelId)) return { auth: defaultSlackAuth(message, ctx) };

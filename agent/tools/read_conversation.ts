@@ -46,6 +46,17 @@ function at(ts: unknown) {
   return Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : null;
 }
 
+/**
+ * Decision 98: the name Slack attaches to a person's message, so the desk's card
+ * says who wrote it (seen live: a raw member id). Slack sends `user_profile` with
+ * most messages; with none, the member id stands. No extra scope is needed.
+ */
+function authorOf(message: Record<string, unknown>): string | null {
+  const profile = message.user_profile as { display_name?: unknown; real_name?: unknown } | undefined;
+  for (const name of [profile?.display_name, profile?.real_name]) if (typeof name === "string" && name.trim()) return name.trim();
+  return typeof message.user === "string" ? message.user : null;
+}
+
 export default defineTool({
   description:
     "Read the Slack conversation the person has open (a private channel, or one thread in it) so you can draft a reply. " +
@@ -76,7 +87,7 @@ export default defineTool({
       // Only what people wrote: no joins, topic changes or other system lines.
       .filter(message => typeof message.text === "string" && message.text && (!message.subtype || message.subtype === "thread_broadcast"))
       .map(message => ({
-        author: typeof message.user === "string" ? message.user : null,
+        author: authorOf(message),
         text: String(message.text),
         at: at(message.ts),
       }));

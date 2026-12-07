@@ -180,6 +180,39 @@ export async function setUpRooms(request: Request, actor: string, now = new Date
   return note(`*Rooms*\n${results.map(summarize).join("\n")}`);
 }
 
+/** Decision 98: how long a hosted redraw waits for more changes to join it. A local run redraws at once. */
+const REDRAW_DELAY_MS = 3000;
+let queuedRedraw: Promise<void> | undefined;
+
+/**
+ * Decision 98: redraw every room's command center, topic line and the HQ soon,
+ * once for a burst of changes. A change event and Steve's own click on the same
+ * card share one redraw; a change while a redraw runs queues the next one, so
+ * the last change is always drawn. Never throws.
+ */
+export function redrawRoomsSoon(request: Request): Promise<void> {
+  if (queuedRedraw) return queuedRedraw;
+  const delay = Number(process.env.STEVE_REDRAW_DELAY_MS ?? (process.env.VERCEL ? REDRAW_DELAY_MS : 0));
+  const run = new Promise(resolve => setTimeout(resolve, Number.isFinite(delay) ? Math.max(0, delay) : REDRAW_DELAY_MS))
+    .then(async () => {
+      queuedRedraw = undefined;
+      const now = new Date();
+      await refreshHub(request, await refreshCommandCenters(request, now, { topic: true }), now);
+    })
+    .catch(() => { queuedRedraw = undefined; });
+  queuedRedraw = run;
+  return run;
+}
+
+/** Decision 98: after Steve's own write, redraw the rooms soon if the card is shown in one. Never throws. */
+export async function redrawRoomsAfter(request: Request, cardId: string) {
+  try {
+    if ((await readTrail(cardId)).places.some(isRoomPlace)) await redrawRoomsSoon(request);
+  } catch {
+    // The pulse and the desk's change event still redraw the rooms.
+  }
+}
+
 /**
  * After a change, or on the digest run: put newly routed cards into rooms that
  * are set up, and, on the digest run, the numbers into report rooms. Creates
@@ -200,8 +233,8 @@ export async function syncRooms(request: Request, { cardId, report = false, now 
     }
     if (outcomes.length) console.info("Rooms synced", { cardId, outcomes });
     // Decision 85: every set-up room's command center, since a change can take a card out of a room too.
-    // Decision 88: with each room's topic line, then the hub's directory.
-    await refreshHub(request, await refreshCommandCenters(request, now, { topic: true }), now);
+    // Decision 88: with each room's topic line, then the hub's directory. Decision 98: once for a burst.
+    await redrawRoomsSoon(request);
     return outcomes;
   } catch {
     console.warn("Rooms synced", { cardId, outcome: "failed" });

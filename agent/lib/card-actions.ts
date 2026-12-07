@@ -13,6 +13,7 @@ import { addPlace, caughtUp, follow, removePlace, watchResults } from "./card-tr
 import { openReasonForm } from "./reason-form.ts";
 import { isDirectMessage, showCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
 import { withLinkStep } from "./link-step.ts";
+import { redrawRoomsAfter } from "./rooms.ts";
 
 export const CARD_ACTIONS = {
   /** Open one card from the digest. */
@@ -364,6 +365,8 @@ export async function handleCardAction(
       logOutcome(receipt.outcome);
       await refreshCard(slack, messageTs, actor, cardId, digestTs);
       await sendInThread(slack, ref.cardTs ?? (slack.threadTs || messageTs), drawReceipt({ ...receipt, next: null }));
+      // Decision 98: the rooms show the undo too, even from a desk that sends no change events.
+      await redrawRoomsAfter(slack.request, cardId);
       return true;
     }
     // Decision 79: this message is about to settle, so a change event must not redraw it.
@@ -458,6 +461,9 @@ export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, 
   }
   await sendApprovedReply(slack, userId, receipt);
   await tickClearedDigest(slack, actor, digestTs);
+  // Decision 98: the rooms' command centers and topics follow Steve's own writes within seconds,
+  // even from a desk that sends no change events. A change event for the same card joins this redraw.
+  await redrawRoomsAfter(slack.request, cardId);
 }
 
 /**

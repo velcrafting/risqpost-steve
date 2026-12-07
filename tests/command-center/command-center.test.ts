@@ -7,7 +7,8 @@ import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
 import { drawCommandCenter, INBOX_ZERO, refreshCommandCenters, roomStatus } from "../../agent/lib/command-center.ts";
-import { ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
+import { redrawRoomsSoon, ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
+import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import { signingSecret, startSteve } from "../support/harness.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
@@ -86,6 +87,33 @@ test("a change rewrites the canvas: the escalation joins today's checklist and t
   const escalations = canvasOf("steve-escalations");
   assert.match(escalations, /- \[ \] \*\*[^*]+\*\* → !\[\]\(@ULEGAL\) · Mara Quill escalated/);
   assert.match(escalations, /## Last 24h\n\n- 14:02 UTC · \*\*/);
+});
+
+// Decision 98: seen live, a desk that sends no change event left the canvas to the 15-minute pulse.
+test("a decision clicked in Steve redraws the room's canvas at once, with no change event from the desk", async t => {
+  const { steve, canvasOf } = await setUp(t);
+  assert.doesNotMatch(canvasOf("steve-escalations"), /## Last 24h\n\n- 14:02/);
+  const before = steve.calls.length;
+  await steve.deliver(signSlackAction(signingSecret, {
+    actionId: CARD_ACTIONS.decide, value: JSON.stringify({ cardId: "c-102", version: "1", choiceId: "a" }), userId: "UREVIEW", channelId: "DUREVIEW",
+  }));
+  const after = steve.calls.slice(before);
+  assert.ok(after.some(({ method }) => method === "canvases.edit"), "the command center is rewritten");
+  assert.match(canvasOf("steve-escalations"), /## Last 24h\n\n- 14:02 UTC · \*\*[^*]+\*\* · Mara Quill/);
+});
+
+test("a burst of changes shares one redraw", async t => {
+  const { steve } = await setUp(t);
+  process.env.STEVE_REDRAW_DELAY_MS = "20";
+  const edits = () => steve.calls.filter(({ method }) => method === "canvases.edit").length;
+  const start = edits();
+  await redrawRoomsSoon(botRequest);
+  const one = edits() - start;
+  assert.ok(one > 0);
+  const first = redrawRoomsSoon(botRequest);
+  assert.equal(redrawRoomsSoon(botRequest), first, "a second change joins the queued redraw");
+  await first;
+  assert.equal(edits() - start, 2 * one, "two changes in a burst draw once");
 });
 
 test("drawn from nothing: an empty room says inbox zero, and the status follows urgency and load", () => {
