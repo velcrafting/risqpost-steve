@@ -31,6 +31,7 @@ import { handleReasonView, REASON_FORM } from "../lib/reason-form.ts";
 import { CONNECT_FORM, handleConnectView } from "../lib/connect.ts";
 import { CALENDAR_FORM, handleCalendarAction, handleMoveView } from "../lib/calendar.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
+import { handleEntityDetails, handleEntityEdit, isEntityView } from "../lib/work-objects.ts";
 import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
 
@@ -60,6 +61,8 @@ export default slackChannel({
     if (await handleAssistantThread(ctx)) return;
     // Decision 88: a welcome DM when someone joins one of the desk's rooms.
     if (await handleMemberJoined(ctx)) return;
+    // Decision 94: a card's Work Object flexpane, for whoever opened it.
+    if (await handleEntityDetails(ctx)) return;
     await handleLinkShared(ctx);
   },
   // `/steve` and `/steve time`: answered through the response URL, with no model.
@@ -74,6 +77,8 @@ export default slackChannel({
   // Decision 83: the reason form for Hold, Skip and Decline.
   // Decision 90: the /steve connect picker. Decision 93: the reschedule form.
   onView(event, ctx) {
+    // Decision 94: an edit saved in a card's Work Object flexpane.
+    if (isEntityView(event.raw)) return event.type === "submit" ? handleEntityEdit(event, ctx) : undefined;
     if (event.callbackId === CALENDAR_FORM.callbackId) return event.type === "submit" ? handleMoveView(event, ctx) : undefined;
     if (event.callbackId === CONNECT_FORM.callbackId) return event.type === "submit" ? handleConnectView(event, ctx) : undefined;
     return event.callbackId === REASON_FORM.callbackId ? handleReasonView(event, ctx) : handleEditView(event, ctx);

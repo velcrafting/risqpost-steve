@@ -12,6 +12,7 @@ import { escapeSlack, localTime } from "./cards.ts";
 import { desk } from "./desk-client.ts";
 import type { Card } from "./desk-types.ts";
 import { isDirectMessage } from "./slack-post.ts";
+import { cardEntity, workObjectsOn } from "./work-objects.ts";
 
 /** Open on an unfurl: the message is the sharer's, so there is no digest to tick. */
 export const UNFURL_OPEN = `${CARD_ACTIONS.open}.link`;
@@ -85,12 +86,15 @@ export async function handleLinkShared(ctx: SlackInboundEventContext): Promise<b
   }
   const inOwnDm = isDirectMessage(event.channel) && event.channel === await ownDm(ctx, event.user);
   const unfurls: Record<string, unknown> = {};
+  const entities: Record<string, unknown>[] = [];
   for (const { url } of event.links.slice(0, 5)) {
     if (typeof url !== "string") continue;
     try {
       const { card_id } = await desk.resolveLink(actor, url);
       const card = await desk.getCard(actor, card_id);
       unfurls[url] = inOwnDm ? drawFullUnfurl(card) : drawPlainUnfurl(card);
+      // Decision 94: the same card as a Work Object, as full as the preview may be.
+      if (workObjectsOn()) entities.push(cardEntity(card, url, { full: inOwnDm }));
     } catch {
       // Not a card, or not one this person can see: no preview.
     }
@@ -102,7 +106,7 @@ export async function handleLinkShared(ctx: SlackInboundEventContext): Promise<b
   const target = event.unfurl_id && event.source
     ? { unfurl_id: event.unfurl_id, source: event.source }
     : { channel: event.channel, ts: event.message_ts };
-  const sent = await ctx.slack.request("chat.unfurl", { ...target, unfurls }).catch(() => ({ ok: false }));
-  console.info("Unfurl", { unfurled: Object.keys(unfurls).length, sent: sent.ok === true, inOwnDm });
+  const sent = await ctx.slack.request("chat.unfurl", { ...target, unfurls, ...(entities.length && { metadata: { entities } }) }).catch(() => ({ ok: false }));
+  console.info("Unfurl", { unfurled: Object.keys(unfurls).length, sent: sent.ok === true, inOwnDm, workObjects: entities.length });
   return true;
 }
