@@ -94,12 +94,13 @@ function columnsFrom(schema: unknown): Columns {
     .flatMap(column => typeof column.key === "string" && typeof column.id === "string" ? [[column.key, column.id] as const] : []));
 }
 
-/** Make the space's list: share it with the space's rooms and bookmark it in the HQ. */
+/** Make the space's list: share it with the space's rooms and the HQ, and bookmark it there. */
 async function makeList(request: Request, name: string, rooms: string[], hub: string, teamId: string, bookmark?: string) {
   const made = await call(request, "slackLists.create", { name, schema: COLUMNS });
   if (!made.ok || typeof made.list_id !== "string") return { problem: unavailable(made.error) ? "unavailable" as const : "failed" as const };
   const listId = made.list_id;
-  if (rooms.length) await call(request, "slackLists.access.set", { list_id: listId, access_level: "read", channel_ids: rooms });
+  // Decision 95: the HQ too, since its bookmark is how people open the list.
+  await call(request, "slackLists.access.set", { list_id: listId, access_level: "read", channel_ids: [...new Set([...rooms, hub])] });
   const link = listLink(teamId, listId);
   await (bookmark
     ? call(request, "bookmarks.edit", { channel_id: hub, bookmark_id: bookmark, link })

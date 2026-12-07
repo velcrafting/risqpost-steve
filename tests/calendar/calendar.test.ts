@@ -14,6 +14,7 @@ import { CONNECT_FORM } from "../../agent/lib/connect.ts";
 import type { Schedule, ScheduledItem } from "../../agent/lib/desk-types.ts";
 import { HUB_NAME } from "../../agent/lib/hub.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
+import { createDesk, type Fixture } from "../../standin/desk.ts";
 import { assertResponse } from "../standin/schema.ts";
 import { signingSecret, startSteve } from "../support/harness.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
@@ -76,6 +77,25 @@ test("the desk shows its schedule and decides who may approve or move an item", 
   assert.deepEqual([moved.at, moved.version], ["2026-12-04T09:30:00.000Z", "2"]);
 });
 
+// Decision 95: a long-running stand-in keeps a calendar that looks ahead, not one stuck on its first day.
+test("days after the stand-in started, a waiting item rolls forward to its next day; an approved one that went out is done", () => {
+  let clock = now;
+  const desk = createDesk(fixture as Fixture, () => clock);
+  const first = desk.listSchedule({});
+  clock = now + 3 * 24 * 60 * 60_000 + 60_000;
+  const later = desk.listSchedule({});
+  for (const item of later.items) {
+    const before = first.items.find(entry => entry.id === item.id)!;
+    if (before.status === "waiting") {
+      assert.ok(Date.parse(item.at) > clock, `${item.id} is still ahead`);
+      assert.ok(Date.parse(item.at) - clock <= 24 * 60 * 60_000, `${item.id} within a day of now`);
+      assert.equal(new Date(item.at).toISOString().slice(11), new Date(before.at).toISOString().slice(11), "same time of day");
+      assert.equal(item.version, before.version, "rolling is not an edit");
+    }
+  }
+  assert.ok(later.items.some(item => item.status === "done"), "what was approved and went out is done");
+});
+
 test("before Steve's HQ exists there is nowhere to keep the lists", async t => {
   await setUp(t);
   assert.equal(await syncCalendars(botRequest), "no_hub");
@@ -87,11 +107,12 @@ test("connecting makes one list per space, shared with its rooms and bookmarked 
   const hub = world.byName(HUB_NAME)!;
   const lists = [...world.lists.entries()];
   assert.deepEqual(lists.map(([, list]) => list.name), [listName(title, "Cedarline"), listName(title, "Harbor & Pine")]);
-  const [[cedarId, cedar], [harborId]] = lists;
+  const [[cedarId, cedar], [harborId, harbor]] = lists;
   assert.deepEqual(cedar.schema.map(column => column.name), ["Item", "Where", "Day", "Time", "Status", "Owner", "Desk id"]);
-  // The space's rooms may read it.
-  assert.deepEqual(Object.keys(cedar.access).sort(), [world.byName("steve-customer-care")!.id, world.byName("steve-voice-and-social")!.id].sort());
-  assert.deepEqual(Object.values(cedar.access), ["read", "read"]);
+  // The space's rooms may read it, and so may the HQ, where its bookmark is (decision 95).
+  assert.deepEqual(Object.keys(cedar.access).sort(), [world.byName("steve-customer-care")!.id, world.byName("steve-voice-and-social")!.id, hub.id].sort());
+  assert.deepEqual(Object.values(cedar.access), ["read", "read", "read"]);
+  assert.ok(Object.keys(harbor.access).includes(hub.id), "every list opens from the HQ bookmark");
   // Bookmarked in the HQ, which is how Steve finds it again.
   assert.deepEqual(world.bookmarks.get(hub.id)!.filter(mark => mark.title.startsWith(title)).map(mark => [mark.title, mark.link]), [
     [listName(title, "Cedarline"), `https://app.slack.com/lists/TTEST/${cedarId}`],

@@ -74,6 +74,20 @@ test("a room manager sees the team's load, the deadline risk and the rooms", asy
   assert.doesNotMatch(lines, /At a glance/);
 });
 
+// Decision 95: a teammate Slack can't mention here is named, not "Someone".
+test("a manager sees a teammate from elsewhere by the name the desk gives, not as someone", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const steve = await startSteve(t, {
+    actors: { [owner]: "p-owner", [lead]: "p-lead", "slack:TOTHER:UFAR": "p-reviewer", [legal]: "p-legal", "slack:TTEST:UAPPROVE": "p-approver" },
+    now, publicUrl,
+  });
+  const name = fixture.people.find(person => person.id === "p-reviewer")!.display_name;
+  const lines = blockLines((await home(steve, "ULEAD")).blocks).join("\n");
+  assert.match(lines, new RegExp(`${name}: 3 waiting`));
+  assert.match(lines, new RegExp(`Deadline risk: ${name}`));
+  assert.doesNotMatch(lines, /Someone/);
+});
+
 test("anyone else sees what is due soon and what they have going out, below their queue", async t => {
   const steve = await setUp(t);
   const lines = blockLines((await home(steve, "UREVIEW")).blocks);

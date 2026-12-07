@@ -5,6 +5,7 @@ export type Digest = {
   "waiting": number;
   "urgent": number;
   "oldest_due_at"?: string | null;
+  "display_name"?: string;
 };
 
 export type Person = {

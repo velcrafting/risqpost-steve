@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.14.0",
+    "version": "0.15.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1919,6 +1919,10 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "display_name": {
+            "type": "string",
+            "description": "How the desk names the person, for where Slack cannot mention them. Added in 0.15.0."
           }
         }
       },

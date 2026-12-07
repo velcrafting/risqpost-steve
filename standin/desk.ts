@@ -288,6 +288,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       if (waiting.length) {
         digests.push({
           actor,
+          display_name: person.display_name,
           waiting: waiting.length,
           urgent: waiting.filter((card) => card.priority === "urgent").length,
           oldest_due_at: waiting.reduce((earliest, card) =>
@@ -357,8 +358,17 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     };
   }
 
+  /** Decision 95: a made-up item still waiting when its time passes moves to the same time on its next day. */
+  function rollSchedule() {
+    const day = 24 * 60 * 60_000;
+    for (const item of scheduled.values()) {
+      if (item.status === "waiting" && item.at <= now()) item.at += Math.ceil((now() - item.at + 1) / day) * day;
+    }
+  }
+
   function listSchedule(actors: ActorMap): Schedule {
     if (!fixture.schedule) throw new DeskError(404, { code: "not_found", message: "This desk keeps no schedule." });
+    rollSchedule();
     return {
       title: fixture.schedule.title,
       spaces: (fixture.spaces ?? []).map(({ id, label }) => ({ id, label })),
@@ -372,6 +382,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     if (remembered) return remembered;
     const item = fixture.schedule && scheduled.get(itemId);
     if (!item) throw new DeskError(404, { code: "not_found", message: "This item was not found." });
+    rollSchedule();
     const { action, version, at } = objectBody(value, ["action", "version", "at"]);
     if (action !== "approve" && action !== "reschedule") throw invalidRequest("Send approve or reschedule.");
     if (typeof version !== "string") throw invalidRequest("Send the item's version.");

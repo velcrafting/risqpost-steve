@@ -33,7 +33,10 @@ export function warRoomName(slug: string, now: Date) {
   return `${PREFIX}${safe}-${now.toISOString().slice(0, 10).replace(/-/g, "")}`;
 }
 
-const slugOf = (name: string) => /^warroom-(.+)-\d{8}$/.exec(name)?.[1];
+const slugOf = (name: string) => /^warroom-(.+)-\d{8}(?:-\d+)?$/.exec(name)?.[1];
+
+/** Decision 95: a room reopened the same day is "<name>-2", "-3"… */
+const REOPEN_LIMIT = 9;
 
 /** "00:42" from whole minutes. */
 export function elapsed(minutes: number) {
@@ -262,13 +265,17 @@ export async function refreshWarRoom(request: Request, room: WarRoom, channel: s
 export type OpenResult = { kind: "opened" | "already"; channel: string } | { kind: "problem"; message: string };
 
 /** Open the war room for a group, or find today's. Invites only add people. */
-export async function openWarRoom(request: Request, room: WarRoom, me: Me, { opener, now = new Date() }: { opener?: string; now?: Date } = {}): Promise<OpenResult> {
+export async function openWarRoom(request: Request, room: WarRoom, me: Me, { opener, now = new Date(), reopen = false }: { opener?: string; now?: Date; reopen?: boolean } = {}): Promise<OpenResult> {
   const name = warRoomName(room.slug, now);
   const open = (await warRoomChannels(request)).find(channel => slugOf(channel.name) === slugOf(name));
   let channel = open?.id;
   const kind = channel ? "already" : "opened";
   if (!channel) {
-    const created = await call(request, "conversations.create", { name, is_private: true });
+    let created = await call(request, "conversations.create", { name, is_private: true });
+    // Decision 95: a spike may reopen a room stood down today, under a numbered name.
+    for (let n = 2; reopen && created.error === "name_taken" && n <= REOPEN_LIMIT; n++) {
+      created = await call(request, "conversations.create", { name: `${name}-${n}`, is_private: true });
+    }
     const id = (created.channel as { id?: string } | undefined)?.id;
     if (!created.ok || !id) {
       return { kind: "problem", message: created.error === "name_taken"
@@ -352,7 +359,7 @@ export async function announceSpike(request: Request, warroomId: string, now = n
       return "unknown";
     }
     const me = await whoAmI(request);
-    const opened = await openWarRoom(request, room, me, { now });
+    const opened = await openWarRoom(request, room, me, { now, reopen: true });
     if (opened.kind === "problem") {
       // Most often today's room was already stood down: one war room per group a day.
       console.warn("Listening spike", { room: room.id, outcome: "failed", reason: opened.message });

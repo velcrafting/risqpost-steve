@@ -89,7 +89,11 @@ type RoleFacts = {
 const SOON = 2 * 60 * 60_000;
 const section = (mrkdwn: string): SlackBlock => ({ type: "section", text: { type: "mrkdwn", text: mrkdwn } });
 const context = (mrkdwn: string): SlackBlock => ({ type: "context", elements: [{ type: "mrkdwn", text: mrkdwn }] });
-const who = (teamId: string, actor: string) => { const user = userOf(teamId, actor); return user ? `<@${user}>` : "Someone"; };
+/** A mention where Slack can make one; else the desk's name for the person (decision 95). */
+const who = (teamId: string, digest: Pick<Digest, "actor" | "display_name">) => {
+  const user = userOf(teamId, digest.actor);
+  return user ? `<@${user}>` : digest.display_name?.trim() ? escapeSlack(digest.display_name.trim()) : "Someone";
+};
 const roomLink = (room: Room, channels: Map<string, string>) => channels.get(room.name) ? `<#${channels.get(room.name)}>` : `#${escapeSlack(room.name)}`;
 
 function roomMark(room: Room) {
@@ -142,11 +146,11 @@ export function drawRoleSection(role: Role, facts: RoleFacts): SlackBlock[] {
     blocks.push(section("*🧭 Your team*"));
     const load = facts.digests.filter(digest => team.has(digest.actor) && digest.waiting).toSorted((a, b) => b.urgent - a.urgent || b.waiting - a.waiting);
     blocks.push(section(load.length
-      ? load.slice(0, 10).map(digest => `${who(teamId, digest.actor)}: ${digest.waiting} waiting${digest.urgent ? ` · 🔴 ${digest.urgent} urgent` : ""}${digest.oldest_due_at && Date.parse(digest.oldest_due_at) < now.getTime() ? " · overdue" : ""}`).join("\n")
+      ? load.slice(0, 10).map(digest => `${who(teamId, digest)}: ${digest.waiting} waiting${digest.urgent ? ` · 🔴 ${digest.urgent} urgent` : ""}${digest.oldest_due_at && Date.parse(digest.oldest_due_at) < now.getTime() ? " · overdue" : ""}`).join("\n")
       : "Nobody on your team has anything waiting."));
     const atRisk = facts.digests.filter(digest => team.has(digest.actor) && digest.oldest_due_at && Date.parse(digest.oldest_due_at) - now.getTime() < SOON);
     blocks.push(context(atRisk.length
-      ? `⏰ Deadline risk: ${atRisk.map(digest => who(teamId, digest.actor)).join(", ")} ${atRisk.length === 1 ? "has" : "have"} a card due within 2 hours or overdue.`
+      ? `⏰ Deadline risk: ${atRisk.map(digest => who(teamId, digest)).join(", ")} ${atRisk.length === 1 ? "has" : "have"} a card due within 2 hours or overdue.`
       : "⏰ No deadline at risk in the next 2 hours."));
     blocks.push(section("*Rooms*"));
     blocks.push(section(managed.map(room => `${roomMark(room)} ${roomLink(room, channels)}${roomLoad(room)}`).join("\n") || "No rooms yet. `/steve connect` sets them up."));

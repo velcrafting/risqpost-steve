@@ -12,7 +12,7 @@ import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
 import { signedEvent, verifyEvent } from "../../agent/lib/desk-events.ts";
 import type { WarRoom } from "../../agent/lib/desk-types.ts";
-import { announceSpike, sparkline } from "../../agent/lib/warroom.ts";
+import { announceSpike, sparkline, syncWarRooms } from "../../agent/lib/warroom.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import type { Fixture } from "../../standin/desk.ts";
 import { createStandin, SPIKE_PATH } from "../../standin/server.ts";
@@ -123,4 +123,29 @@ test("the events route hands a spike to Steve without waking the card watchers",
   assert.equal(response.status, 202);
   assert.equal(tasks.length, 1);
   await Promise.all(tasks);
+});
+
+// Decision 95: a spike after today's war room was stood down opens a fresh one.
+test("a spike after today's war room was stood down reopens it under a new name, and the pulse leaves it alone", async t => {
+  const { steve, world } = await setUp(t);
+  assert.equal((await steve.deskWrite(SPIKE_PATH, lead, {})).status, 201);
+  assert.equal(await announceSpike(botRequest, spike.id, new Date(now)), "opened");
+  const first = world.byName(name)!;
+  // Stood down: the channel is archived for the day.
+  first.archived = true;
+
+  assert.equal(await announceSpike(botRequest, spike.id, new Date(now)), "opened");
+  const second = world.byName(`${name}-2`);
+  assert.ok(second && !second.archived, "a second room for the same day");
+  const canvas = world.canvases.get(second.canvas!)!.markdown;
+  assert.match(canvas, /## 📈 Listening spike/);
+
+  // Another word from listening keeps the reopened room rather than making a third.
+  assert.equal(await announceSpike(botRequest, spike.id, new Date(now)), "already");
+  assert.equal(world.byName(`${name}-3`), undefined);
+
+  // Stood down again: the pulse keeps it down until tomorrow; only a new spike reopens.
+  second.archived = true;
+  await syncWarRooms(botRequest, new Date(now));
+  assert.equal(world.byName(`${name}-3`), undefined);
 });

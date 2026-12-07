@@ -109,8 +109,9 @@ test("digests count waiting and urgent cards once per mapped person", async () =
   const { call } = setup({ actors: { ...actors, "slack:TTEST:UREVIEWALIAS": "p-reviewer" } });
   assert.deepEqual(await call<{ digests: Digest[] }>("GET", digests, 200, { actor: null }), {
     digests: [
-      { actor: reviewer, waiting: 3, urgent: 1, oldest_due_at: "2026-12-02T14:17:00.000Z" },
-      { actor: owner, waiting: 2, urgent: 0, oldest_due_at: "2026-12-02T18:02:00.000Z" },
+      // Decision 95: with the desk's name for each person.
+      { actor: reviewer, display_name: "Mara Quill", waiting: 3, urgent: 1, oldest_due_at: "2026-12-02T14:17:00.000Z" },
+      { actor: owner, display_name: "Sam Reyes", waiting: 2, urgent: 0, oldest_due_at: "2026-12-02T18:02:00.000Z" },
     ],
   });
 });
