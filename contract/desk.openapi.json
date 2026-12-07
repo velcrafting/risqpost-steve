@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1356,6 +1356,173 @@
           }
         }
       }
+    },
+    "/v1/spaces": {
+      "get": {
+        "operationId": "listSpaces",
+        "summary": "What a person may connect",
+        "description": "Decision 90. Optional. The parts of the desk a person may connect to this chat workspace in one step (`/steve connect`), in the desk's own word for them, and whether each is connected. A desk without them answers 404, and Steve connects every room.",
+        "parameters": [
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person yet; Steve shows the desk's link step.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the desk has no spaces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/spaces/connections": {
+      "post": {
+        "operationId": "connectSpaces",
+        "summary": "Connect spaces to this chat workspace",
+        "description": "Decision 90. Optional. The person picks spaces; the desk decides whether they may, records the choice and answers with every space and whether it is connected. Steve then sets up the rooms of the connected spaces, and rooms with no space. An `Idempotency-Key` is optional; Steve sends one.",
+        "parameters": [
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "Optional. The same key from the same person returns the first result and changes nothing, so a retry is safe."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "space_ids"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "space_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "description": "At least one space id from `listSpaces`."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The spaces, with the ones now connected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not connect spaces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the desk has no spaces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: no space, or a space the desk does not have.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2196,6 +2363,11 @@
                 "minimum": 0
               }
             }
+          },
+          "space": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Optional (decision 90). The space this room belongs to. `/steve connect` sets up a room with a space only when that space is connected; a room without one always."
           }
         }
       },
@@ -2401,6 +2573,55 @@
               "null"
             ],
             "description": "Optional words for the person, shown as the desk wrote them."
+          }
+        }
+      },
+      "Space": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "connected"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 90: a part of the desk a chat workspace can connect, such as a client or a line of work. The core knows no subject; the desk names it.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line the picker shows under the label."
+          },
+          "connected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SpaceList": {
+        "type": "object",
+        "required": [
+          "word",
+          "spaces"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "word": {
+            "type": "string",
+            "description": "The desk's own word for a space, singular and lowercase, such as `team`. Steve uses it in the picker."
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Space"
+            }
           }
         }
       }

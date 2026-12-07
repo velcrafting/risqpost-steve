@@ -6,7 +6,7 @@
  */
 import { ACTOR_HEADER } from "./actor.ts";
 import { deskToken, deskUrl } from "./config.ts";
-import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer } from "./desk-types.ts";
+import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer, SpaceList } from "./desk-types.ts";
 
 /** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
 export class DeskProblem extends Error {
@@ -71,6 +71,13 @@ export const desk = {
   /** Optional (decision 88): ask to join a room. The desk decides. */
   requestRoomJoin: (actor: string, roomId: string, idempotencyKey: string) =>
     call<JoinAnswer>({ method: "POST", path: `/v1/rooms/${encodeURIComponent(roomId)}/joins`, actor, idempotencyKey }),
+
+  /** Optional (decision 90): the spaces this person may connect, in the desk's own word. */
+  listSpaces: (actor: string) => call<SpaceList>({ method: "GET", path: "/v1/spaces", actor }),
+
+  /** Optional (decision 90): connect spaces to this chat workspace. The desk decides who may. */
+  connectSpaces: (actor: string, spaceIds: string[], idempotencyKey: string) =>
+    call<SpaceList>({ method: "POST", path: "/v1/spaces/connections", actor, body: { space_ids: spaceIds }, idempotencyKey }),
 
   listWaiting: (actor: string) =>
     call<{ cards: CardSummary[] }>({ method: "GET", path: "/v1/waiting", actor }),

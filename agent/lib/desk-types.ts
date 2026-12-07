@@ -148,6 +148,7 @@ export type Room = {
     "held": number;
     "done": number;
   };
+  "space"?: string;
 };
 
 export type ChatPlace = {
@@ -195,6 +196,18 @@ export type WarRoom = {
 export type JoinAnswer = {
   "outcome": "approved" | "pending";
   "message"?: string | null;
+};
+
+export type Space = {
+  "id": string;
+  "label": string;
+  "detail"?: string | null;
+  "connected": boolean;
+};
+
+export type SpaceList = {
+  "word": string;
+  "spaces": Array<Space>;
 };
 
 export type ProblemCode = Problem["code"];

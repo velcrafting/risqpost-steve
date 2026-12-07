@@ -28,6 +28,7 @@ import { handleRoomAction } from "../lib/rooms.ts";
 import { handleWarRoomAction } from "../lib/warroom.ts";
 import { handleHubAction, handleMemberJoined } from "../lib/hub.ts";
 import { handleReasonView, REASON_FORM } from "../lib/reason-form.ts";
+import { CONNECT_FORM, handleConnectView } from "../lib/connect.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
 import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
@@ -70,7 +71,11 @@ export default slackChannel({
   },
   // The Edit form's submit and cancel (decision 77): checked and filed with no model.
   // Decision 83: the reason form for Hold, Skip and Decline.
-  onView: (event, ctx) => event.callbackId === REASON_FORM.callbackId ? handleReasonView(event, ctx) : handleEditView(event, ctx),
+  // Decision 90: the /steve connect picker.
+  onView(event, ctx) {
+    if (event.callbackId === CONNECT_FORM.callbackId) return event.type === "submit" ? handleConnectView(event, ctx) : undefined;
+    return event.callbackId === REASON_FORM.callbackId ? handleReasonView(event, ctx) : handleEditView(event, ctx);
+  },
   async onInteraction(action, ctx) {
     if (await handleFeedback(action, ctx)) return;
     if (await handleDigestAction(action, ctx)) return;

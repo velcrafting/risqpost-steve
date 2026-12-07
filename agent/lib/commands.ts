@@ -17,6 +17,7 @@ import { warRoomCommand } from "./warroom.ts";
 import { hubCommand } from "./hub.ts";
 import { buildBrief, drawBriefMessage } from "./brief.ts";
 import { respondVia } from "./slack-post.ts";
+import { connectCommand } from "./connect.ts";
 
 export const COMMAND = "/steve";
 
@@ -28,6 +29,7 @@ export const helpText = [
   "*/steve* shows what's waiting for you. Only you see it.",
   "*/steve time 15:00 UTC* shows a time to everyone here in their own time zone.",
   `*/steve log* makes you a canvas of the last ${LOG_DAYS} days of decisions you can see. Only you can open it.`,
+  "*/steve connect* connects this workspace to the desk in one step: pick what to bring in, and Steve builds the rooms, their command centers and his HQ.",
   "*/steve rooms* lists the desk's rooms. A room manager can set them up from there.",
   "*/steve brief* makes you a brief of today's decisions you can see; *week* for the last 7 days. Only you can open it.",
   "*/steve hub* makes Steve's HQ, a lobby with a directory of the desk's rooms. A room manager can make it.",
@@ -207,6 +209,20 @@ export async function handleSlashCommand(command: SlackSlashCommand, ctx: SlackS
     }
     const sent = await privately(drawn);
     console.info("Slash command", { verb: "brief", sent });
+    return;
+  }
+  if (verb === "connect") {
+    // Decision 90: one-step setup.
+    let drawn: Drawn;
+    try {
+      drawn = await connectCommand(ctx.slack, {
+        actor: actorFromSlack(command.teamId ?? ctx.slack.teamId ?? "", command.user.id), userId: command.user.id, triggerId: command.triggerId,
+      }, now);
+    } catch {
+      drawn = note("Steve could not verify your Slack identity.");
+    }
+    const sent = await privately(drawn);
+    console.info("Slash command", { verb: "connect", sent });
     return;
   }
   if (verb === "hub") {

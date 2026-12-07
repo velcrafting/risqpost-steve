@@ -13,7 +13,9 @@ const generator = fileURLToPath(new URL("../../scripts/generate-types.mjs", impo
 // listRooms: service-level, added with the owner's approval for decision 80.
 // proposeDraft and suggestEdit: added with the owner's approval for decision 82.
 const perPerson = ["listWaiting", "getCard", "checkEdit", "decideCard", "actOnCard", "listActivity", "listReceipts", "resolveLink",
-  "claimCard", "releaseCard", "proposeDraft", "suggestEdit", "requestRoomJoin"];
+  "claimCard", "releaseCard", "proposeDraft", "suggestEdit", "requestRoomJoin",
+  // listSpaces and connectSpaces: optional, added with the owner's approval for decision 90.
+  "listSpaces", "connectSpaces"];
 const methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 const operations = Object.values(contract.paths).flatMap((path) =>
   methods.filter((method) => Object.hasOwn(path, method)).map((method) => ({
@@ -82,7 +84,7 @@ test("the conversation connection allows exactly the eight per-person operations
   const allow = source.match(/\boperations:\s*\{\s*allow:\s*(\[[^\]]*\])/);
   assert.ok(allow, "Expected a literal operations.allow list");
   // The model keeps its eight (decision 82 adds drafts and suggestions); the log, link previews and claims run without a model.
-  const commandOnly = ["listReceipts", "resolveLink", "claimCard", "releaseCard", "requestRoomJoin"];
+  const commandOnly = ["listReceipts", "resolveLink", "claimCard", "releaseCard", "requestRoomJoin", "listSpaces", "connectSpaces"];
   assert.deepEqual(JSON.parse(allow[1]).sort(), perPerson.filter(id => !commandOnly.includes(id)).sort());
 });
 

@@ -58,6 +58,7 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         if (write.operation === "claim" || write.operation === "release") fresh[write.operation](person, write.card, write.key, write.body);
         else if (write.operation === "drafts") fresh.proposeDraft(write.actor, person, write.key, write.body);
         else if (write.operation === "joins") fresh.requestRoomJoin(person, write.card);
+        else if (write.operation === "spaces") fresh.connectSpaces(person, write.body);
         else if (write.operation === "suggestions") fresh.suggestEdit(write.actor, person, write.card, write.key, write.body);
         else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
       } catch {
@@ -173,6 +174,20 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       const person = desk.identify(actor, map);
       if (request.method === "GET" && path === "/v1/waiting") {
         return Response.json({ cards: desk.listWaiting(person) });
+      }
+      if (request.method === "GET" && path === "/v1/spaces") {
+        return Response.json(desk.listSpaces());
+      }
+      if (request.method === "POST" && path === "/v1/spaces/connections") {
+        // Decision 90: the desk decides who may connect, and records it.
+        const body: unknown = await request.json().catch(() => undefined);
+        const key = request.headers.get("idempotency-key");
+        const at = now();
+        const list = await record(
+          (next) => { next.writes.push({ at, actor, person: person.id, card: "", operation: "spaces", key, body }); },
+          () => desk.connectSpaces(person, body),
+        );
+        return Response.json(list);
       }
       const query = new URL(request.url).searchParams;
       if (request.method === "GET" && path === "/v1/receipts") {

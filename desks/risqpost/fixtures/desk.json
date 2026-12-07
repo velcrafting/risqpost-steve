@@ -4,9 +4,14 @@
     "label": "risqpost: brand replies",
     "group_word": "account"
   },
+  "space_word": "brand",
+  "spaces": [
+    { "id": "s-cedarline", "label": "Cedarline", "detail": "Outdoor gear. Customer care, voice and social." },
+    { "id": "s-harbor", "label": "Harbor & Pine", "detail": "Home goods. Social replies on the second account." }
+  ],
   "rooms": [
-    { "id": "room-care", "name": "steve-customer-care", "purpose": "Customer care: orders, questions and complaints. Steve brings the cards; you decide in your DM.", "kind": "topic", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-101", "c-104"] },
-    { "id": "room-voice", "name": "steve-voice-and-social", "purpose": "Brand narrative, voice and social replies, including defensive communications.", "kind": "topic", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-102", "c-103", "c-301"] },
+    { "id": "room-care", "name": "steve-customer-care", "purpose": "Customer care: orders, questions and complaints. Steve brings the cards; you decide in your DM.", "kind": "topic", "space": "s-cedarline", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-101", "c-104"] },
+    { "id": "room-voice", "name": "steve-voice-and-social", "purpose": "Brand narrative, voice and social replies, including defensive communications.", "kind": "topic", "space": "s-cedarline", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-102", "c-103", "c-301"] },
     { "id": "room-escalations", "name": "steve-escalations", "purpose": "High priority: every urgent or escalated card, as it happens.", "kind": "escalations", "people": ["p-lead", "p-approver", "p-legal"], "managers": ["p-lead", "p-owner"] },
     { "id": "room-report", "name": "steve-report", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-lead", "p-owner"], "managers": ["p-lead", "p-owner"] }
   ],

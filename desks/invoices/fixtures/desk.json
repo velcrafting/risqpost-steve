@@ -4,8 +4,13 @@
     "label": "Birchglass Supply: supplier invoices",
     "group_word": "approval band"
   },
+  "space_word": "site",
+  "spaces": [
+    { "id": "s-north", "label": "North warehouse", "detail": "Deliveries and services for the north site." },
+    { "id": "s-south", "label": "South workshop", "detail": "Tools and repairs for the south site." }
+  ],
   "rooms": [
-    { "id": "room-payables", "name": "steve-payables", "purpose": "Supplier bills waiting for a decision. Steve brings the cards; you decide in your DM.", "kind": "topic", "people": ["p-buyer", "p-clerk", "p-finance"], "managers": ["p-finance"], "cards": ["i-101", "i-102", "i-104", "i-105"] },
+    { "id": "room-payables", "name": "steve-payables", "purpose": "Supplier bills waiting for a decision. Steve brings the cards; you decide in your DM.", "kind": "topic", "space": "s-north", "people": ["p-buyer", "p-clerk", "p-finance"], "managers": ["p-finance"], "cards": ["i-101", "i-102", "i-104", "i-105"] },
     { "id": "room-urgent", "name": "steve-urgent-payables", "purpose": "Urgent or escalated bills, as they happen.", "kind": "escalations", "people": ["p-clerk", "p-finance"], "managers": ["p-finance"] },
     { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
   ],

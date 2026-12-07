@@ -41,6 +41,7 @@ Everything Steve does in Slack uses Slack's own surfaces. Buttons and commands r
 - **The digest:** a table of what waits for you, due times in your own time zone, an **Open** button per card, and **📌 Pin**. Once nothing waits, Steve ticks the digest ✅.
 - **The card:** an embed with the item, who wrote it, a deadline bar, the desk's details, and one **Approve** per drafted answer. **Edit** opens Steve's own form, which runs the desk's checks before anything is filed. **Hold**, **Skip** and **Escalate…** sit on the card too.
 - **The Home tab** shows your queue. The **What's waiting** shortcut opens it from anywhere.
+- **`/steve connect`** sets a workspace up in one step: link to the desk if needed, pick what to bring in, and Steve builds the rooms, their command centers, his HQ and the bookmarks, with one message that ticks off each piece as it lands.
 - **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve brief` makes your brief. `/steve bookmark` adds Steve to a channel's bookmarks.
 - **Link previews:** paste a card's link and Steve unfurls it. Your own DM shows the card; a channel shows only that a decision is waiting.
 - **Channel-first:** in a channel Steve answers with counts only. Cards go to each person's DM.

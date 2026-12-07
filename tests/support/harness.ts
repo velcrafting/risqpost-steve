@@ -50,6 +50,10 @@ export async function startSteve(t: TestContext, {
   const unavailable = (): never => assert.fail("Unexpected session operation");
   const turns: { address: string; message: unknown; options: unknown }[] = [];
   async function deliver(request: Request) {
+    return (await deliverFull(request)).status;
+  }
+
+  async function deliverFull(request: Request) {
     const pending: Promise<unknown>[] = [];
     const response = await handler(request, {
       from: address => ({
@@ -66,7 +70,15 @@ export async function startSteve(t: TestContext, {
       describe: unavailable, listSkillFiles: unavailable, readSkill: unavailable, invokeTool: unavailable,
     });
     await Promise.all(pending);
-    return response.status;
+    return response;
+  }
+
+  /** A signed interaction payload, such as a form's submission; the whole response, for its body. */
+  async function interact(payload: Record<string, unknown>) {
+    const body = new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+    const response = await deliverFull(signed(body, "application/x-www-form-urlencoded"));
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) as Record<string, unknown> : null };
   }
 
   /** A signed Events API callback. */
@@ -103,7 +115,7 @@ export async function startSteve(t: TestContext, {
     return response.json();
   }
 
-  return { calls: fake.calls, tokens: fake.tokens, turns, responses, deliver, event, command, standin, deskWrite, deskRead };
+  return { calls: fake.calls, tokens: fake.tokens, turns, responses, deliver, interact, event, command, standin, deskWrite, deskRead };
 }
 
 export function signed(body: string, contentType: string, secret = signingSecret) {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom, JoinAnswer,
+  SpaceList,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -25,7 +26,7 @@ type Group = {
 };
 
 /** Decision 80: a room the desk wants in chat, with its members as fixture people. */
-type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind"> & {
+type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind" | "space"> & {
   people: string[];
   managers: string[];
   /** Topic routing: the cards that belong here. An escalations room takes every urgent or escalated card instead. */
@@ -38,8 +39,14 @@ type FixtureWarRoom = Pick<WarRoom, "id" | "slug"> & { group: string; responders
 /** Decision 82: where a drafted reply to a chat thread goes, if this desk takes drafts. */
 type FixtureDrafts = { group: string; title: string; why: string; due_in_minutes: number };
 
+/** Decision 90: a part of the desk a chat workspace can connect. */
+type FixtureSpace = { id: string; label: string; detail?: string };
+
 export type Fixture = {
   desk: { id: string; label: string; group_word: string };
+  /** Decision 90: the desk's word for a space, and its spaces. */
+  space_word?: string;
+  spaces?: FixtureSpace[];
   rooms?: FixtureRoom[];
   warrooms?: FixtureWarRoom[];
   /** Decision 87: the people who get the executive brief. */
@@ -288,6 +295,33 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     return { outcome: "approved", message: null };
   }
 
+  /** Decision 90: the spaces connected to the chat workspace. */
+  const connected = new Set<string>();
+
+  function spaceList(): SpaceList {
+    if (!fixture.spaces?.length) throw new DeskError(404, { code: "not_found", message: "This desk has no spaces." });
+    return {
+      word: fixture.space_word ?? "space",
+      spaces: fixture.spaces.map(({ id, label, detail }) => ({ id, label, detail: detail ?? null, connected: connected.has(id) })),
+    };
+  }
+
+  /** Decision 90: a person who manages a room may connect spaces. Connecting only adds. */
+  function connectSpaces(person: FixturePerson, value: unknown): SpaceList {
+    const list = spaceList();
+    if (!(fixture.rooms ?? []).some(room => room.managers.includes(person.id))) {
+      throw new DeskError(403, { code: "refused", message: "Only a room manager can connect this desk to a workspace." });
+    }
+    const { space_ids } = objectBody(value, ["space_ids"]);
+    if (!Array.isArray(space_ids) || !space_ids.length || space_ids.some(id => typeof id !== "string")) {
+      throw invalidRequest("Pick at least one.");
+    }
+    const unknown = space_ids.find(id => !list.spaces.some(space => space.id === id));
+    if (unknown !== undefined) throw invalidRequest(`This desk has no ${list.word} with the id ${String(unknown)}.`);
+    for (const id of space_ids) connected.add(id as string);
+    return spaceList();
+  }
+
   function listRooms(actors: ActorMap): Room[] {
     const all = [...cards.values()];
     const open = (card: DeskCard) => card.state !== "done";
@@ -298,6 +332,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       const held = (card: DeskCard) => Boolean(card.heldReason) || card.state === "held";
       return {
         id: room.id, name: room.name, purpose: room.purpose, kind: room.kind,
+        ...(room.space && { space: room.space }),
         members: roomActors([...room.people, ...(joined.get(room.id) ?? [])], actors),
         managers: roomActors(room.managers, actors),
         card_ids: routed.map((card) => card.summary.id),
@@ -731,6 +766,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     },
     listDigests,
     listRooms,
+    listSpaces: spaceList,
+    connectSpaces,
     requestRoomJoin,
     listWarRooms,
     /** Decision 87: the executives, as chat actors. */
