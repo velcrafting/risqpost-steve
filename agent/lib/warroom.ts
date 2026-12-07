@@ -347,10 +347,17 @@ export function drawSpikeMessage(signal: Signal): Drawn {
 export async function announceSpike(request: Request, warroomId: string, now = new Date()) {
   try {
     const room = (await deskWarRooms())?.find(entry => entry.id === warroomId);
-    if (!room) return "unknown";
+    if (!room) {
+      console.warn("Listening spike", { room: warroomId, outcome: "unknown" });
+      return "unknown";
+    }
     const me = await whoAmI(request);
     const opened = await openWarRoom(request, room, me, { now });
-    if (opened.kind === "problem") return "failed";
+    if (opened.kind === "problem") {
+      // Most often today's room was already stood down: one war room per group a day.
+      console.warn("Listening spike", { room: room.id, outcome: "failed", reason: opened.message });
+      return "failed";
+    }
     if (room.signal) await call(request, "chat.postMessage", { channel: opened.channel, ...toSlackMessage(drawSpikeMessage(room.signal)) });
     console.info("Listening spike", { room: room.id, outcome: opened.kind });
     return opened.kind;

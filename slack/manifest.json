@@ -33,7 +33,13 @@
         "callback_id": "steve.waiting",
         "description": "Your decisions waiting, only for you"
       }
-    ]
+    ],
+    "rich_previews": {
+      "is_active": true,
+      "entity_types": [
+        "slack#/entities/task"
+      ]
+    }
   },
   "oauth_config": {
     "scopes": {
