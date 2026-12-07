@@ -16,7 +16,7 @@ import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, userOf, withoutClock,
 import { drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
 import { sharedReceipts } from "./command-center.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
-import type { Card, Person, Receipt, WarRoom } from "./desk-types.ts";
+import type { Card, Person, Receipt, Signal, WarRoom } from "./desk-types.ts";
 import { call, cardAs, channelMembers, whoAmI, type Me } from "./room-slack.ts";
 import { placeCard } from "./rooms.ts";
 import { respondVia } from "./slack-post.ts";
@@ -124,6 +124,41 @@ function timelineLines(incident: Incident) {
   ];
 }
 
+const BARS = "▁▂▃▄▅▆▇█";
+
+/** Decision 92: a series as one line of bars, such as "▁▁▁▂▂▄█". */
+export function sparkline(series: number[]) {
+  if (!series.length) return "";
+  const low = Math.min(...series);
+  const span = Math.max(Math.max(...series) - low, 1);
+  return series.map(value => BARS[Math.round((value - low) / span * (BARS.length - 1))]).join("");
+}
+
+const thousands = (value: number) => value.toLocaleString("en-US");
+
+/** "Mentions: 1,120 in 30m, +522% on the usual 180". */
+export function signalLine(signal: Signal) {
+  const sign = signal.delta_percent >= 0 ? "+" : "";
+  return `${signal.label}: ${thousands(signal.current)} in ${signal.window_minutes}m, ${sign}${signal.delta_percent}% on the usual ${thousands(signal.baseline)}`;
+}
+
+/** Decision 92: the spike, drawn for the canvas: the numbers, a bar chart of the series, and the desk's samples. */
+export function drawSignal(signal: Signal): string[] {
+  const peak = Math.max(...signal.series, 1);
+  const rows = signal.series.map((value, index) => {
+    const ago = signal.series.length - 1 - index;
+    const when = ago ? `−${ago * signal.window_minutes}m` : "Now";
+    return `| ${when} | ${thousands(value)} | ${"█".repeat(Math.max(1, Math.round(value / peak * 20)))} |`;
+  });
+  return [
+    "## 📈 Listening spike", "",
+    `**${escapeCanvas(signalLine(signal))}** · ${sparkline(signal.series)}`, "",
+    `| Window | ${escapeCanvas(signal.metric) || "Count"} | |`, "|---|---|---|", ...rows, "",
+    ...(signal.samples.length ? ["What people are saying, as the desk picked it:", "",
+      ...signal.samples.slice(0, 5).map(sample => `> ${escapeCanvas(sample.text)} — _${escapeCanvas(sample.author)}_`), ""] : []),
+  ];
+}
+
 /** The live incident canvas. */
 export function drawIncident(incident: Incident, teamId: string, now: Date): string {
   const { room, timeline } = incident;
@@ -136,6 +171,7 @@ export function drawIncident(incident: Incident, teamId: string, now: Date): str
   return [
     `> **${liveTopic(incident.startedAt, now)}.** ${incident.cards.length} crisis card${incident.cards.length === 1 ? "" : "s"} · ${timeline.length} action${timeline.length === 1 ? "" : "s"} so far`, "",
     `_${WARROOM_PURPOSE}_`, "",
+    ...(room.signal ? drawSignal(room.signal) : []),
     "## Roles", "", ...roles, "",
     "## Crisis cards", "", ...cardLines(incident, teamId), "",
     "## Timeline", "", ...timelineLines(incident), "",
@@ -286,6 +322,41 @@ export async function syncWarRooms(request: Request, now = new Date()) {
   } catch {
     console.warn("War rooms", { outcome: "failed" });
     return [];
+  }
+}
+
+/** Decision 92: the spike's message in the war room. */
+export function drawSpikeMessage(signal: Signal): Drawn {
+  const quotes = signal.samples.slice(0, 3).map(sample => `>${escapeSlack(sample.text)} — _${escapeSlack(sample.author)}_`);
+  return {
+    blocks: [
+      { type: "section", text: { type: "mrkdwn", text: `📈 *Listening spike.* ${escapeSlack(signalLine(signal))}
+\`${sparkline(signal.series)}\`` } },
+      ...(quotes.length ? [{ type: "section", text: { type: "mrkdwn", text: quotes.join("\n") } }] : []),
+      { type: "context", elements: [{ type: "mrkdwn", text: "The crisis card follows. The canvas has the chart. St. Eve is on her second coffee." }] },
+    ] as Drawn["blocks"],
+    fallbackText: `Listening spike: ${signalLine(signal)}`,
+  };
+}
+
+/**
+ * Decision 92: listening saw a spike. Open the war room (the desk has flagged
+ * or made its crisis card), keep its canvas current with the chart, and say
+ * so in the channel. Never throws.
+ */
+export async function announceSpike(request: Request, warroomId: string, now = new Date()) {
+  try {
+    const room = (await deskWarRooms())?.find(entry => entry.id === warroomId);
+    if (!room) return "unknown";
+    const me = await whoAmI(request);
+    const opened = await openWarRoom(request, room, me, { now });
+    if (opened.kind === "problem") return "failed";
+    if (room.signal) await call(request, "chat.postMessage", { channel: opened.channel, ...toSlackMessage(drawSpikeMessage(room.signal)) });
+    console.info("Listening spike", { room: room.id, outcome: opened.kind });
+    return opened.kind;
+  } catch {
+    console.warn("Listening spike", { outcome: "failed" });
+    return "failed";
   }
 }
 

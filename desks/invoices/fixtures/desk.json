@@ -15,7 +15,7 @@
     { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
   ],
   "warrooms": [
-    { "id": "wr-large", "group": "g-large", "slug": "large-bills", "responders": ["p-clerk", "p-finance"], "execs": ["p-finance"], "managers": ["p-finance"] }
+    { "id": "wr-large", "group": "g-large", "slug": "large-bills", "responders": ["p-clerk", "p-finance"], "execs": ["p-finance"], "managers": ["p-finance"], "spike": { "label": "Supplier reports of double billing", "metric": "reports", "window_minutes": 60, "baseline": 2, "current": 14, "series": [1, 2, 2, 3, 6, 14], "samples": [{ "author": "A supplier", "text": "We were paid twice for the same delivery this week." }, { "author": "The north site", "text": "Two suppliers asked about duplicate remittances." }], "card": { "title": "Reports of double payments are spiking", "priority": "urgent", "due_in_minutes": 30, "item": { "text": "Fourteen suppliers reported a double payment in the last hour.", "author": "Supplier desk", "link": null }, "why": "Double payments are hard to recover once they clear. Hold the next batch while finance checks.", "choices": [{ "id": "a", "label": "Hold the next batch", "text": "Hold the next payment batch until finance confirms the duplicates are reversed." }] } } }
   ],
   "execs": ["p-finance"],
   "drafts": {

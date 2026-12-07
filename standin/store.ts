@@ -12,8 +12,8 @@ export type LoggedWrite = {
   actor: string;
   person: string;
   card: string;
-  /** A join (decision 88) names the room in `card`; a connection (decision 90) names nothing there. Claims and releases (decision 75) carry no receipt, and since decision 83 an optional key and body. Drafts and suggestions (decision 82) carry no receipt; a draft's card is the card it made. */
-  operation: "decisions" | "actions" | "claim" | "release" | "drafts" | "suggestions" | "joins" | "spaces";
+  /** A join (decision 88) names the room in `card`; a connection (decision 90) names nothing there; a listening spike (decision 92) names its war room and no person. Claims and releases (decision 75) carry no receipt, and since decision 83 an optional key and body. Drafts and suggestions (decision 82) carry no receipt; a draft's card is the card it made. */
+  operation: "decisions" | "actions" | "claim" | "release" | "drafts" | "suggestions" | "joins" | "spaces" | "spike";
   key: string | null;
   body: unknown;
   /** The receipt id the desk gave this write, so a replay gives the same one. */

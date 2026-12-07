@@ -160,7 +160,7 @@ test("the stand-in signs one event per change, and nothing for a repeat or a ref
   assert.deepEqual(sent.map(({ url }) => url), [eventsUrl, eventsUrl]);
   const events = await Promise.all(sent.map(async request =>
     verifyEvent(request.headers, await request.text(), secret, now)));
-  assert.deepEqual(events.map(event => event && [event.id, event.card_id, "version" in event ? event.version : undefined]), [
+  assert.deepEqual(events.map(event => event && [event.id, "card_id" in event ? event.card_id : undefined, "version" in event ? event.version : undefined]), [
     ["c-103:2", "c-103", "2"], ["c-102:2", "c-102", "2"],
   ]);
 });

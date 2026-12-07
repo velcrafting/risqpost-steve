@@ -10,10 +10,10 @@
  * minutes old.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CardChanged, CardResultsReady } from "./desk-types.ts";
+import type { CardChanged, CardResultsReady, ListeningSpike } from "./desk-types.ts";
 
-/** Every event the desk may send (decisions 76 and 91). */
-export type DeskEvent = CardChanged | CardResultsReady;
+/** Every event the desk may send (decisions 76, 91 and 92). */
+export type DeskEvent = CardChanged | CardResultsReady | ListeningSpike;
 
 export const SIGNATURE_HEADER = "X-Desk-Signature";
 export const TIMESTAMP_HEADER = "X-Desk-Timestamp";
@@ -45,9 +45,14 @@ export function verifyEvent(headers: Headers, body: string, secret: string | und
   const b = Buffer.from(sign(secret, timestamp, body));
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    const event = JSON.parse(body) as Partial<CardChanged> & Partial<Omit<CardResultsReady, "type">> | null;
-    if (typeof event?.id !== "string" || !event.id || typeof event.card_id !== "string" || !event.card_id ||
-        typeof event.at !== "string") return null;
+    const event = JSON.parse(body) as Partial<CardChanged> & Partial<Omit<CardResultsReady, "type">> & { warroom_id?: unknown } | null;
+    if (typeof event?.id !== "string" || !event.id || typeof event.at !== "string") return null;
+    // Decision 92: listening saw a spike. Only the war room's id.
+    if ((event.type as string) === "listening.spike") {
+      return typeof event.warroom_id === "string" && event.warroom_id
+        ? { id: event.id, type: "listening.spike", warroom_id: event.warroom_id, at: event.at } : null;
+    }
+    if (typeof event.card_id !== "string" || !event.card_id) return null;
     // Decision 91: results are in for a card. Nothing from the card or its results.
     if ((event.type as string) === "card.results") return { id: event.id, type: "card.results", card_id: event.card_id, at: event.at };
     if (event.type !== "card.changed" || typeof event.version !== "string") return null;

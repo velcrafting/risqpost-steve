@@ -37,6 +37,9 @@ type HandleContext = { waitUntil?: (task: Promise<unknown>) => void };
 /** Role switches go here: a stand-in route, not part of the desk contract. */
 export const ROLE_PATH = "/standin/actors";
 
+/** Decision 92: fire a made-up listening spike. A stand-in route, not part of the desk contract. */
+export const SPIKE_PATH = "/standin/spike";
+
 function problem(status: number, code: DeskError["problem"]["code"], message: string) {
   return Response.json({ code, message }, { status });
 }
@@ -60,6 +63,11 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
     replayClock = next.started_at;
     const fresh = createDesk(fixture, clock, { publicUrl, newId, actorsOf, resultsAfterMinutes });
     for (const write of next.writes) {
+      if (write.operation === "spike") {
+        replayClock = write.at;
+        try { fresh.fireSpike(write.card || undefined); } catch { /* The fixture changed since. */ }
+        continue;
+      }
       const person = people.get(write.person);
       if (!person) continue;
       replayClock = write.at;
@@ -153,6 +161,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
     }, Math.max(0, due - now()), context);
   }
 
+  /** Decision 92: tell Steve listening saw a spike, signed like a change. */
+  function announceSpike(warroomId: string, context: HandleContext) {
+    if (!events) return;
+    const { body, headers } = signedEvent({
+      id: `${warroomId}:${now()}`, type: "listening.spike", warroom_id: warroomId, at: new Date(now()).toISOString(),
+    }, events.secret, now());
+    const sent = fetch(events.url, { method: "POST", headers, body })
+      .then((response) => { if (!response.ok) console.warn("Spike event", { outcome: response.status }); })
+      .catch(() => console.warn("Spike event", { outcome: "unreachable" }));
+    context.waitUntil?.(sent);
+  }
+
   async function handle(request: Request, context: HandleContext = {}): Promise<Response> {
     // A card's own page is public and shows nothing from the card: the decision lives in Slack.
     const pagePath = new URL(request.url).pathname;
@@ -178,6 +198,19 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         }
         await record((next) => { next.actors[actor] = person; }, () => { localRoles[actor] = person; });
         return Response.json({ actor, person, display_name: people.get(person)!.display_name });
+      }
+      if (request.method === "POST" && path === SPIKE_PATH) {
+        const body: unknown = await request.json().catch(() => ({}));
+        const wanted = body && typeof body === "object" && typeof (body as { warroom_id?: unknown }).warroom_id === "string"
+          ? (body as { warroom_id: string }).warroom_id : undefined;
+        const at = now();
+        const fired = await record(
+          (next, fired) => { next.writes.push({ at, actor: "", person: "", card: fired.warroom_id, operation: "spike", key: null, body: null }); },
+          () => desk.fireSpike(wanted),
+        );
+        announce(fired.card_id, context);
+        announceSpike(fired.warroom_id, context);
+        return Response.json(fired, { status: 201 });
       }
       const map = actorMap();
       if (request.method === "GET" && path === "/v1/digests") {

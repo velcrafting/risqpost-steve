@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom, JoinAnswer,
-  SpaceList, CardResult,
+  SpaceList, CardResult, Signal,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -34,7 +34,14 @@ type FixtureRoom = Pick<Room, "id" | "name" | "purpose" | "kind" | "space"> & {
 };
 
 /** Decision 86: a group the desk would run a war room for, with its people as fixture people. */
-type FixtureWarRoom = Pick<WarRoom, "id" | "slug"> & { group: string; responders: string[]; execs: string[]; managers: string[] };
+type FixtureWarRoom = Pick<WarRoom, "id" | "slug"> & {
+  group: string; responders: string[]; execs: string[]; managers: string[];
+  /** Decision 92: what listening sees when a spike is fired, and the crisis card it makes. */
+  spike?: Pick<Signal, "label" | "metric" | "window_minutes" | "baseline" | "current" | "series"> & {
+    samples: { author: string; text: string }[];
+    card: Pick<Card, "title" | "priority" | "item" | "why" | "choices"> & { due_in_minutes: number };
+  };
+};
 
 /** Decision 82: where a drafted reply to a chat thread goes, if this desk takes drafts. */
 type FixtureDrafts = { group: string; title: string; why: string; due_in_minutes: number };
@@ -178,11 +185,12 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
   const groups = new Map(fixture.groups.map((group) => [group.id, group]));
   const checks = new Map(fixture.checks.map((check) => [check.id, check]));
   const startedAt = now();
-  const cards = new Map<string, DeskCard>(fixture.cards.map((card) => {
+  type CardEntry = Fixture["cards"][number];
+  function deskCard(card: CardEntry, from: number): DeskCard {
     const group = groups.get(card.group);
     if (!group) throw new Error("A fixture card refers to a missing group.");
     const { text, author, at, link } = card.item;
-    return [card.id, {
+    return {
       summary: {
         id: card.id,
         title: card.title,
@@ -191,14 +199,14 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
         priority: card.priority,
         version: "1",
         ...(card.held_reason && { held_reason: card.held_reason }),
-        due_at: new Date(startedAt + card.due_in_minutes * 60_000).toISOString(),
+        due_at: new Date(from + card.due_in_minutes * 60_000).toISOString(),
       },
       group,
       state: "waiting",
       item: {
         text, author, link,
         at: at ?? (card.arrived_minutes_ago === undefined ? undefined
-          : new Date(startedAt - card.arrived_minutes_ago * 60_000).toISOString()),
+          : new Date(from - card.arrived_minutes_ago * 60_000).toISOString()),
       },
       why: card.why,
       choices: card.choices.map(({ id, label, text }) => ({ id, label, text })),
@@ -213,8 +221,9 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
       before: new Map(),
       replyTo: null,
       crisis: card.crisis === true,
-    }];
-  }));
+    };
+  }
+  const cards = new Map<string, DeskCard>(fixture.cards.map((card) => [card.id, deskCard(card, startedAt)]));
   /** Decision 82: cards made from drafts, and suggestions, by request key. */
   const proposals = new Map<string, { actor: string; personId: string; signature: string; cardId: string }>();
   /** Decision 83: claim and release keys already used, with who used them for what. */
@@ -352,6 +361,30 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     });
   }
 
+  /** Decision 92: the latest listening spike per war room. */
+  const spikes = new Map<string, Signal>();
+
+  /**
+   * Decision 92: listening sees a spike. The stand-in makes the war room's crisis
+   * card from its fixture, waiting on the first responder, and keeps the signal.
+   */
+  function fireSpike(warroomId?: string) {
+    const room = (fixture.warrooms ?? []).find(entry => warroomId ? entry.id === warroomId : entry.spike);
+    if (!room?.spike) throw new DeskError(404, { code: "not_found", message: "This war room has no listening to fire." });
+    const number = [...cards.keys()].filter(id => id.startsWith("c-spike-")).length + 1;
+    const id = `c-spike-${number}`;
+    const at = now();
+    const { card, samples, ...seen } = room.spike;
+    cards.set(id, deskCard({ ...card, id, group: room.group, waiting_on: room.responders[0], crisis: true, arrived_minutes_ago: 0 }, at));
+    const signal: Signal = {
+      id: `sig-${number}`, ...seen,
+      delta_percent: Math.round((seen.current - seen.baseline) / Math.max(seen.baseline, 1) * 100),
+      samples: samples.map(sample => ({ ...sample, at: null })), at: new Date(at).toISOString(),
+    };
+    spikes.set(room.id, signal);
+    return { warroom_id: room.id, signal_id: signal.id, card_id: id };
+  }
+
   /** Decision 86: a war room per fixture entry; a crisis is on while one of its group's crisis cards is open. */
   function listWarRooms(actors: ActorMap): WarRoom[] {
     return (fixture.warrooms ?? []).map((room) => {
@@ -360,6 +393,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
         id: room.id, group: groups.get(room.group)?.label ?? room.group, slug: room.slug,
         crisis: crisis.length > 0, card_ids: crisis.map((card) => card.summary.id),
         responders: roomActors(room.responders, actors), execs: roomActors(room.execs, actors), managers: roomActors(room.managers, actors),
+        ...(crisis.length && spikes.get(room.id) && { signal: spikes.get(room.id) }),
       };
     });
   }
@@ -802,6 +836,7 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     connectSpaces,
     requestRoomJoin,
     listWarRooms,
+    fireSpike,
     /** Decision 87: the executives, as chat actors. */
     listExecs: (actors: ActorMap) => roomActors(fixture.execs ?? [], actors),
     listWaiting,

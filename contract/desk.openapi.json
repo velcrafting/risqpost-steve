@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.12.0",
+    "version": "0.13.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1686,6 +1686,52 @@
           }
         }
       }
+    },
+    "listeningSpike": {
+      "post": {
+        "operationId": "listeningSpike",
+        "summary": "Listening saw a spike",
+        "description": "Decision 92. Optional. Sent to Steve's events address when the desk's listening sees a spike it treats as a crisis, after it has flagged or made the crisis card. Signed like `cardChanged`. It names only the war room: Steve reads `listWarRooms` for the signal and opens the war room.",
+        "parameters": [
+          {
+            "name": "X-Desk-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Unix seconds when the desk signed the event."
+          },
+          {
+            "name": "X-Desk-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^v1=[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListeningSpike"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted."
+          },
+          "401": {
+            "description": "The signature is missing, wrong or too old."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2663,6 +2709,9 @@
               "description": "`slack:<team id>:<user id>`"
             },
             "description": "Who may open a war room with a command and stand it down."
+          },
+          "signal": {
+            "$ref": "#/components/schemas/Signal"
           }
         }
       },
@@ -2819,6 +2868,128 @@
             ]
           },
           "card_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Signal": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "metric",
+          "window_minutes",
+          "baseline",
+          "current",
+          "delta_percent",
+          "series",
+          "samples",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 92: what the desk's listening saw, in its own words and numbers. The desk picks the samples to show; everyone in the war room sees them.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "What was measured, such as \"Mentions\"."
+          },
+          "metric": {
+            "type": "string",
+            "description": "The unit, such as \"mentions\"."
+          },
+          "window_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The window `current` counts over."
+          },
+          "baseline": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The usual count for that window."
+          },
+          "current": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "delta_percent": {
+            "type": "integer",
+            "description": "How far `current` is above the baseline, in percent."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Recent counts, oldest first, one per window. Steve draws it."
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignalSample"
+            },
+            "description": "A few examples, as the desk chooses."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SignalSample": {
+        "type": "object",
+        "required": [
+          "author",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ListeningSpike": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "warroom_id",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 92: listening saw a spike. Nothing but the war room's id.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "listening.spike"
+            ]
+          },
+          "warroom_id": {
             "type": "string",
             "minLength": 1
           },

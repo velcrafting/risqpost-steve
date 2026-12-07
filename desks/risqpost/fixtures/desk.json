@@ -16,7 +16,7 @@
     { "id": "room-report", "name": "steve-report", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-lead", "p-owner"], "managers": ["p-lead", "p-owner"] }
   ],
   "warrooms": [
-    { "id": "wr-cedarline", "group": "g-brand", "slug": "cedarline", "responders": ["p-reviewer", "p-approver", "p-legal"], "execs": ["p-owner"], "managers": ["p-lead", "p-owner"] }
+    { "id": "wr-cedarline", "group": "g-brand", "slug": "cedarline", "responders": ["p-reviewer", "p-approver", "p-legal"], "execs": ["p-owner"], "managers": ["p-lead", "p-owner"], "spike": { "label": "Mentions of Cedarline", "metric": "mentions", "window_minutes": 30, "baseline": 180, "current": 1120, "series": [170, 190, 175, 210, 260, 540, 1120], "samples": [{ "author": "A member of the public", "text": "Cedarline emails everywhere today. Did they get hacked?" }, { "author": "A local reporter", "text": "Asking Cedarline for comment on the leak claims going round." }, { "author": "A long-time customer", "text": "Waiting to hear from Cedarline before I change my password." }], "card": { "title": "Mentions of a leak are spiking", "priority": "urgent", "due_in_minutes": 20, "item": { "text": "Mentions of Cedarline are up sharply in 30 minutes, most about the leak claim.", "author": "Listening", "link": null }, "why": "Listening flagged a spike tied to the leak claim. One clear holding statement beats many replies.", "choices": [{ "id": "a", "label": "Holding statement", "text": "We know people are worried about their emails. We are looking into it now and will share what we find within the hour." }] } } }
   ],
   "execs": ["p-owner"],
   "drafts": {

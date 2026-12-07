@@ -17,7 +17,7 @@ import { actorFromPrincipal } from "../lib/actor.ts";
 import { desk, DeskProblem } from "../lib/desk-client.ts";
 import { botRequest, followChange } from "../lib/card-follow.ts";
 import { syncRooms } from "../lib/rooms.ts";
-import { syncWarRooms } from "../lib/warroom.ts";
+import { announceSpike, syncWarRooms } from "../lib/warroom.ts";
 import { verifyEvent } from "../lib/desk-events.ts";
 import { deliverResults } from "../lib/results.ts";
 import type { Card } from "../lib/desk-types.ts";
@@ -83,6 +83,12 @@ export default defineChannel({
       const body = await request.text();
       const event = verifyEvent(request.headers, body, process.env.DESK_EVENTS_SECRET);
       if (!event) return new Response("Invalid signature", { status: 401 });
+      // Decision 92: listening saw a spike: open the war room and show it there.
+      if (event.type === "listening.spike") {
+        console.info("Desk event", { warroom: event.warroom_id, type: event.type });
+        waitUntil(announceSpike(botRequest, event.warroom_id));
+        return Response.json({ delivered: true }, { status: 202 });
+      }
       // Decision 91: results are in. Steve tells the people who decided and followed the card.
       if (event.type === "card.results") {
         console.info("Desk event", { cardId: event.card_id, type: event.type });

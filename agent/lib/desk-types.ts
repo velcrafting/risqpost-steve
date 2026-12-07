@@ -191,6 +191,7 @@ export type WarRoom = {
   "responders": Array<string>;
   "execs": Array<string>;
   "managers": Array<string>;
+  "signal"?: Signal;
 };
 
 export type JoinAnswer = {
@@ -224,6 +225,32 @@ export type CardResultsReady = {
   "id": string;
   "type": "card.results";
   "card_id": string;
+  "at": string;
+};
+
+export type Signal = {
+  "id": string;
+  "label": string;
+  "metric": string;
+  "window_minutes": number;
+  "baseline": number;
+  "current": number;
+  "delta_percent": number;
+  "series": Array<number>;
+  "samples": Array<SignalSample>;
+  "at": string;
+};
+
+export type SignalSample = {
+  "author": string;
+  "text": string;
+  "at"?: string | null;
+};
+
+export type ListeningSpike = {
+  "id": string;
+  "type": "listening.spike";
+  "warroom_id": string;
   "at": string;
 };
 
