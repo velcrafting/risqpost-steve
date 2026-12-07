@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
+import type { Card } from "../../agent/lib/desk-types.ts";
 import { drawCommandCenter, INBOX_ZERO, refreshCommandCenters, roomStatus } from "../../agent/lib/command-center.ts";
 import { redrawRoomsSoon, ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
 import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
@@ -138,4 +139,16 @@ test("typed text from the desk is escaped in the canvas", () => {
     { rows: [], feed: [], titles: new Map(), finished: new Set() }, "TTEST", new Date(now),
   );
   assert.match(markdown, /_\\# not a heading \\\| pipe_/);
+});
+
+// Decision 98: a due time on another day carries its day, as the brief's does (decision 96).
+test("a due time on another day says the day, in the summary and the table", () => {
+  const at = new Date(now); // 2 Dec 14:02 UTC
+  const card = (id: string, due_at: string) => ({ id, title: id, priority: "normal", due_at, waiting_on: null, held_reason: null }) as unknown as Card;
+  const rows = [card("Old", "2026-11-30T03:28:00Z"), card("Later today", "2026-12-02T18:00:00Z")].map(seen => ({ seen, card: seen, link: undefined }));
+  const markdown = drawCommandCenter({ name: "steve-room", purpose: "", kind: "topic" },
+    { rows, feed: [], titles: new Map(), finished: new Set() } as never, "TTEST", at);
+  assert.match(markdown, /next due 30 Nov 03:28 UTC \(58h 34m overdue\)/);
+  assert.match(markdown, /\| Old \| — \| 30 Nov 03:28 UTC \(58h 34m overdue\) \|/);
+  assert.match(markdown, /\| Later today \| — \| 18:00 UTC \(in 3h 58m\) \|/, "today's time stays short");
 });

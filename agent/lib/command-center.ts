@@ -11,7 +11,7 @@
  */
 import type { SlackHandle } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
-import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
+import { canvasPerson, clock, dayClock, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { readTrail } from "./card-trail.ts";
 import { desk } from "./desk-client.ts";
 import type { Card, CardResult, Receipt, Room } from "./desk-types.ts";
@@ -127,7 +127,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
   const summary = [
     `${picture.rows.length} waiting`, `${urgent} urgent`,
     ...(locked ? [`${locked} locked`] : []),
-    ...(next ? [`next due ${clock(next)} (${relative(next, now)})`] : []),
+    ...(next ? [`next due ${dayClock(next, now)} (${relative(next, now)})`] : []),
   ].join(" · ");
   // Slack shows the tab's title, "Command center · #room", above the canvas: no heading of Steve's own.
   const lines = [`> **${STATUS_LABELS[status]}.** ${summary}`, ""];
@@ -149,7 +149,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
           continue;
         }
         const title = `${row.card.priority === "urgent" ? "🔴 " : ""}${row.card.held_reason ? "⏸️ " : ""}${escapeCanvas(row.card.title) || "Decision"}`;
-        const due = row.card.due_at ? `${clock(row.card.due_at)} (${relative(row.card.due_at, now)})` : "—";
+        const due = row.card.due_at ? `${dayClock(row.card.due_at, now)} (${relative(row.card.due_at, now)})` : "—";
         lines.push(`| ${cell(title)} | ${canvasPerson(row.card.waiting_on, teamId)} | ${cell(due)} | ${open} |`);
       }
       lines.push("");

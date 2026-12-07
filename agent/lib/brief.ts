@@ -10,7 +10,7 @@
  * With the model off or failing, a templated paragraph says the same.
  */
 import type { SlackHandle } from "eve/channels/slack";
-import { canvasLink, clock, escapeCanvas, withoutClock } from "./canvas.ts";
+import { canvasLink, clock, dayClock, escapeCanvas, withoutClock } from "./canvas.ts";
 import { escapeSlack, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card, CardResult, CardSummary, Receipt } from "./desk-types.ts";
@@ -91,11 +91,8 @@ function span(minutes: number, { long = false } = {}) {
 
 /** "due 18:00 UTC" today, "due 3 Dec 09:15 UTC" on another day, and overdue once it has passed. */
 function dueLine(dueAt: string, now: Date) {
-  const due = new Date(dueAt);
-  const day = due.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)
-    ? "" : `${due.getUTCDate()} ${due.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} `;
-  const when = `due ${day}${clock(dueAt)}`;
-  return due.getTime() < now.getTime() ? `⏰ overdue, ${when}` : when;
+  const when = `due ${dayClock(dueAt, now)}`;
+  return Date.parse(dueAt) < now.getTime() ? `⏰ overdue, ${when}` : when;
 }
 
 /** "Support this week: 4 decisions, median 12 min, 1 escalation, 0 misses". */

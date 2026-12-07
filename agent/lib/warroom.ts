@@ -3,8 +3,8 @@
  * desk names asks with `/steve warroom [group]`, Steve opens a dated private
  * channel, invites the desk's responders, an executive and the managers, puts
  * the crisis cards in as room cards, and keeps an incident canvas: roles, the
- * cards and a timeline from the desk's own activity. The topic shows how long
- * the room has been live. **Stand down** (managers only) turns the canvas into
+ * cards and a timeline from the desk's own activity. The topic says since when
+ * the room is live; the canvas shows how long (decision 98). **Stand down** (managers only) turns the canvas into
  * an incident review and archives the channel.
  *
  * Steve keeps nothing: he finds a war room again by its channel name, and its
@@ -44,7 +44,15 @@ export function elapsed(minutes: number) {
   return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-export const liveTopic = (startedAt: number, now: Date) => `🔴 Live · ${elapsed((now.getTime() - startedAt) / 60_000)} in`;
+/** The running clock, for the canvas: "🔴 Live · 00:42 in". */
+export const liveClock = (startedAt: number, now: Date) => `🔴 Live · ${elapsed((now.getTime() - startedAt) / 60_000)} in`;
+
+/**
+ * Decision 98: the topic, "🔴 Live since 14:02 UTC". It does not change while
+ * the room is live, since Slack shows a line in the channel each time a topic is set.
+ * The channel's name carries the day.
+ */
+export const liveTopic = (startedAt: number) => `🔴 Live since ${clock(new Date(startedAt).toISOString())}`;
 
 export async function deskWarRooms(): Promise<WarRoom[] | null> {
   try {
@@ -172,7 +180,7 @@ export function drawIncident(incident: Incident, teamId: string, now: Date): str
   ];
   // Slack shows the tab's title, "War room · group", above the canvas: no heading of Steve's own.
   return [
-    `> **${liveTopic(incident.startedAt, now)}.** ${incident.cards.length} crisis card${incident.cards.length === 1 ? "" : "s"} · ${timeline.length} action${timeline.length === 1 ? "" : "s"} so far`, "",
+    `> **${liveClock(incident.startedAt, now)}.** ${incident.cards.length} crisis card${incident.cards.length === 1 ? "" : "s"} · ${timeline.length} action${timeline.length === 1 ? "" : "s"} so far`, "",
     `_${WARROOM_PURPOSE}_`, "",
     ...(room.signal ? drawSignal(room.signal) : []),
     "## Roles", "", ...roles, "",
@@ -253,7 +261,7 @@ export async function refreshWarRoom(request: Request, room: WarRoom, channel: s
     const startedAt = createdAt || now.getTime();
     const incident = await gather(request, room, channel, me, startedAt);
     const written = await writeChannelCanvas(request, channel, `War room · ${room.group}`, drawIncident(incident, me.teamId, now));
-    const next = liveTopic(startedAt, now);
+    const next = liveTopic(startedAt);
     // Each topic change shows in the channel, so it is set only when it differs.
     if (topic !== next) await call(request, "conversations.setTopic", { channel, topic: next });
     return "problem" in written ? "failed" : "refreshed";

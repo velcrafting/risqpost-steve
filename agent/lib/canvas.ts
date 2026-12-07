@@ -32,6 +32,13 @@ export function canvasPerson(person: Pick<Person, "display_name" | "actors"> | n
 /** "14:30 UTC". */
 export const clock = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
 
+/** Decision 98: "14:30 UTC" on the same day as `now`, "30 Nov 03:28 UTC" on another. */
+export function dayClock(iso: string, now: Date) {
+  const at = new Date(iso);
+  if (at.toISOString().slice(0, 10) === now.toISOString().slice(0, 10)) return clock(iso);
+  return `${at.getUTCDate()} ${at.toLocaleString("en-GB", { month: "short", timeZone: "UTC" })} ${clock(iso)}`;
+}
+
 /** A desk summary without the " · 06:47" it may end with, where the line already gives the time. */
 export const withoutClock = (summary: string) => summary.replace(/\s*·\s*\d{1,2}:\d{2}(?:\s*UTC)?\s*$/, "");
 

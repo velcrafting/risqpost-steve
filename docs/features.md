@@ -189,11 +189,11 @@ Each card gives: what you see, what it means for you, how it works, and the eve 
 | Assistant panel, drafting from a thread | ✅ | Seen live in the developer sandbox: draft, card, approved reply in the thread. The approval reads as the reply and authors are named once decision 98 is deployed |
 | Link step for an unknown person | — | Needs a person the desk does not know; covered by tests |
 | Connect, rooms, HQ, welcome | ✅ | |
-| Command centers | ⏳ | Redrawn seconds after a desk change event (seen live). After a decision made in Steve, and with a topic set only on a level change, once decision 98 is deployed |
-| War room, spike | ✅ | |
+| Command centers | ⏳ | Redrawn seconds after a desk change event (seen live). Once decision 98 is deployed: redrawn after a decision made in Steve, a topic set only on a level change, and a due time on another day shown with its day |
+| War room, spike | ✅ | Its topic is set once on open and once on stand-down, with the clock in the canvas, once decision 98 is deployed |
 | Spike reopens a stood-down room | ✅ | Opened `-2` live |
 | Executive brief | ⏳ | Headline and due days seen live; the paragraph says the median in days once decision 97 is deployed |
 | Content calendar | ⏳ | Dates look ahead (seen live). A List made before decision 95 gets HQ access once decision 97 is deployed |
 | Work Objects | ⏳ | `STEVE_WORK_OBJECTS=1` is set; it takes effect at the next deploy |
 
-**The numbers.** eve 1.9.0. Desk contract 0.15.0. 256 tests: 255 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.
+**The numbers.** eve 1.9.0. Desk contract 0.15.0. 257 tests: 256 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.

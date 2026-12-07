@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, readTrail, setTrailStore } from "../../agent/lib/card-trail.ts";
 import type { WarRoom } from "../../agent/lib/desk-types.ts";
-import { elapsed, liveTopic, pickWarRoom, syncWarRooms, WARROOM_ACTIONS, WARROOM_PURPOSE, warRoomName } from "../../agent/lib/warroom.ts";
+import { elapsed, liveClock, liveTopic, pickWarRoom, syncWarRooms, WARROOM_ACTIONS, WARROOM_PURPOSE, warRoomName } from "../../agent/lib/warroom.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import { signingSecret, startSteve } from "../support/harness.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
@@ -49,7 +49,7 @@ test("only a manager the desk names opens a war room with /steve warroom", async
   assert.equal(WARROOM_PURPOSE, "Under the protection of St. Eve, patron saint of bad mornings.");
   // Responders, the executive and the managers, as the desk lists them.
   assert.deepEqual([...world.members.get(room.id)!].sort(), ["UAPPROVE", "ULEAD", "ULEGAL", "UOWNER", "UREVIEW", "USTEVE"]);
-  assert.equal(room.topic, "🔴 Live · 00:00 in");
+  assert.equal(room.topic, "🔴 Live since 14:02 UTC");
   assert.match(text(steve.responses.at(-1)!.body), new RegExp(`War room open: <#${room.id}>`));
 
   const posted = steve.calls.filter(({ method, body }) => method === "chat.postMessage" && body.channel === room.id);
@@ -82,7 +82,10 @@ test("a crisis the desk flags opens the war room by itself; activity fills the t
   const escalated = await steve.deskWrite("/v1/cards/c-102/actions", reviewer, { version: "1", action: "escalate", reason_id: "r-legal" });
   assert.equal(escalated.status, 200);
   assert.deepEqual(await syncWarRooms(botRequest, new Date(now + 42 * 60_000)), ["refreshed"]);
-  assert.equal(world.byName(name)!.topic, "🔴 Live · 00:42 in");
+  // Decision 98: the topic was set once, on open; the running clock is in the canvas only.
+  assert.equal(world.byName(name)!.topic, "🔴 Live since 14:02 UTC");
+  assert.equal(steve.calls.filter(({ method }) => method === "conversations.setTopic").length, 1, "no topic line while the room is live");
+  assert.match(canvas(), /🔴 Live · 00:42 in/);
   assert.match(canvas(), /- 14:02 UTC \(\+00:00\) · Mara Quill escalated/);
   // The reviewer acted, so their role is ticked.
   assert.match(canvas(), /- \[x\] Responder: !\[\]\(@UREVIEW\) · acted 14:02 UTC/);
@@ -143,7 +146,8 @@ test("names, clocks and picking a war room", () => {
   assert.equal(warRoomName("a b/c", new Date(now)), "warroom-a-b-c-20261202");
   assert.equal(elapsed(42), "00:42");
   assert.equal(elapsed(125), "02:05");
-  assert.equal(liveTopic(now, new Date(now + 42 * 60_000)), "🔴 Live · 00:42 in");
+  assert.equal(liveClock(now, new Date(now + 42 * 60_000)), "🔴 Live · 00:42 in");
+  assert.equal(liveTopic(now), "🔴 Live since 14:02 UTC", "the same at any later time; the channel's name carries the day");
   const room = (id: string, crisis: boolean): WarRoom => ({ id, group: id.toUpperCase(), slug: id, crisis, card_ids: [], responders: [], execs: [], managers: [] });
   const rooms = [room("one", false), room("two", true)];
   assert.equal(pickWarRoom(rooms, "TWO")?.id, "two");
