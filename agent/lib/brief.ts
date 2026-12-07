@@ -138,9 +138,12 @@ export async function narrate(facts: BriefFacts, writer?: NarrativeWriter | null
   if (!writer) return fallback;
   // Numbers and people's names only: no card text reaches the model.
   const numbers = {
-    period: PERIOD_WORDS[facts.period], scope: facts.scope, decisions: facts.decisions, median_minutes: facts.medianMinutes,
+    // Decision 97: the median as the headline says it, so the paragraph can't read "3,795 minutes".
+    period: PERIOD_WORDS[facts.period], scope: facts.scope, decisions: facts.decisions,
+    median_time_to_decide: facts.medianMinutes === null ? null : span(facts.medianMinutes, { long: true }),
     escalations: facts.escalations, misses: facts.misses, load: facts.load,
     risks_caught: facts.risks.length, waiting_on_reader: facts.waiting.length, waiting_urgent: facts.waiting.filter(card => card.urgent).length,
+    waiting_overdue: facts.waiting.filter(card => card.due_at && Date.parse(card.due_at) < Date.now()).length,
   };
   try {
     const text = (await writer(

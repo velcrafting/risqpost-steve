@@ -179,20 +179,20 @@ Each card gives: what you see, what it means for you, how it works, and the eve 
 | Claims ("You're on it"), Watch | ✅ | |
 | How it landed | ✅ | |
 | Live redraw of cards | ✅ | Your private `/steve` list is not redrawn, by design |
-| Home tab: member, manager, executive | ⚠ | Manager names teammates by name after decision 95 is deployed. The executive view called a stood-down war room "open" |
+| Home tab: member, manager, executive | ⚠ | Manager names teammates by name (seen live). The executive view says "stood down today" after decision 97 is deployed |
 | What's waiting shortcut | ✅ | |
-| `/steve`, `/steve time`, `/steve log`, `/steve steve` | ✅ | The log's doubled time is fixed in decision 96 |
+| `/steve`, `/steve time`, `/steve log`, `/steve steve` | ✅ | One time per log line (decision 96, seen live) |
 | `/steve bookmark` | — | Not run in this audit; covered by tests |
-| Link previews | ⚠ | Previews were live on 4 December; on 7 December the desk refused the links. Decision 96 logs the reason so the next run can name it |
+| Link previews | ✅ | Seen live again. A card the desk hides from the person logs `not_found` and shows no preview, by design (decision 97) |
 | Channel-first | ✅ | |
 | Talk to Steve (reading a card, feedback buttons) | ✅ | |
 | Assistant panel, drafting from a thread, link step | — | Need the panel, a private-channel scope or an unknown person; covered by tests |
 | Connect, rooms, HQ, welcome | ✅ | |
 | Command centers | ⚠ | Up to 15 minutes behind a decision, by design |
 | War room, spike | ✅ | |
-| Spike reopens a stood-down room | ⏳ | Decision 95, waiting for deploy |
-| Executive brief | ✅ | Decision 96 fixes "median 3795 min" and adds due days |
-| Content calendar | ✅ | HQ access to the List after decision 95 is deployed |
+| Spike reopens a stood-down room | ✅ | Opened `-2` live |
+| Executive brief | ⚠ | Headline and due days seen live; the paragraph says the median in days after decision 97 is deployed |
+| Content calendar | ⚠ | Dates look ahead (seen live). A List made before decision 95 gets HQ access after decision 97 is deployed |
 | Work Objects | ⏳ | Needs `STEVE_WORK_OBJECTS=1` and a deploy |
 
-**The numbers.** eve 1.9.0. Desk contract 0.15.0. 251 tests: 250 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.
+**The numbers.** eve 1.9.0. Desk contract 0.15.0. 252 tests: 251 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.

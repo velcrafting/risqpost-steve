@@ -304,6 +304,24 @@ export async function openWarRoom(request: Request, room: WarRoom, me: Me, { ope
 }
 
 /**
+ * Decision 97: where each war room stands in Slack, for the executive's Home
+ * tab. "open" if a room for the group is live; "stood_down" if today's room was
+ * archived and none is live. A group with no room today is left out.
+ */
+export async function warRoomStates(request: Request, rooms: WarRoom[], now = new Date()): Promise<Map<string, "open" | "stood_down">> {
+  const states = new Map<string, "open" | "stood_down">();
+  if (!rooms.length) return states;
+  const channels = await warRoomChannels(request, { archived: true });
+  for (const room of rooms) {
+    const today = warRoomName(room.slug, now);
+    const mine = channels.filter(channel => slugOf(channel.name) === slugOf(today));
+    if (mine.some(channel => !channel.archived)) states.set(room.id, "open");
+    else if (mine.some(channel => channel.name === today || channel.name.startsWith(`${today}-`))) states.set(room.id, "stood_down");
+  }
+  return states;
+}
+
+/**
  * After a change, on the digest run and on the pulse: open a war room for each
  * crisis the desk flags that has none today, and keep open ones current.
  * Never throws.

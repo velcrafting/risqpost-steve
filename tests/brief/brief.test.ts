@@ -126,11 +126,18 @@ test("Monday's brief covers the week; other weekdays, the day", () => {
 });
 
 // Seen live: "median 3795 min", and "due 02:28 UTC" for a card due days ago.
-test("a long median reads in hours or days, and a due time carries its day and says when it has passed", () => {
+test("a long median reads in hours or days, and a due time carries its day and says when it has passed", async () => {
   assert.match(headline({ ...facts, medianMinutes: 45 }), /median 45 min/);
   assert.match(headline({ ...facts, medianMinutes: 150 }), /median 2\.5 h/);
   assert.match(headline({ ...facts, medianMinutes: 3795 }), /median 2\.6 days/);
   assert.match(templateNarrative({ ...facts, medianMinutes: 3795 }), /a median of 2\.6 days from arrival/);
+  // Decision 97: seen live, the model's paragraph still said "3,795 minutes"; it now gets the spoken median.
+  let prompt = "";
+  await narrate({ ...facts, medianMinutes: 3795, waiting: [{ title: "Late one", due_at: "2026-11-30T02:28:00Z", urgent: false }] },
+    async (_instructions, given) => { prompt = given; return "Calm."; });
+  assert.match(prompt, /"median_time_to_decide":"2\.6 days"/);
+  assert.doesNotMatch(prompt, /3795/);
+  assert.match(prompt, /"waiting_overdue":1/);
   const markdown = drawBrief({ ...facts, waiting: [
     { title: "Late one", due_at: "2026-11-30T02:28:00Z", urgent: false },
     { title: "Later today", due_at: "2026-12-02T18:00:00Z", urgent: false },

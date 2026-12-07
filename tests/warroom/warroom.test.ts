@@ -127,6 +127,12 @@ test("Stand down is for managers: it writes the review, archives the channel, an
   // The review takes over the war room's own canvas tab; no second tab.
   assert.equal(room.tabs!.length, 1);
 
+  // Decision 97: the executive's Home tab no longer calls the stood-down room open.
+  await steve.event({ type: "app_home_opened", user: "UOWNER", channel: "DUOWNER", tab: "home" });
+  const home = text(steve.calls.filter(({ method }) => method === "views.publish").at(-1)!.body.view);
+  assert.ok(home.includes(`🟠 *${group}*: crisis, war room stood down today`), home);
+  assert.doesNotMatch(home, /war room open/);
+
   // The desk still flags the crisis, but a room stood down today stays down.
   assert.deepEqual(await syncWarRooms(botRequest, new Date(now + 91 * 60_000)), []);
   assert.equal(steve.calls.filter(({ method }) => method === "conversations.create").length, 1);

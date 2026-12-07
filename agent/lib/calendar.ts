@@ -129,6 +129,8 @@ async function syncList(request: Request, { schedule, space, items, hub, marks, 
     }
     if (!read?.ok) return { ...result, list: listId, outcome: "failed" };
     result.list = listId;
+    // Decision 97: a list made before decision 95 was shared with its rooms only; give the HQ read access too.
+    if (result.outcome !== "created") await call(request, "slackLists.access.set", { list_id: listId, access_level: "read", channel_ids: [...new Set([...rooms, hub])] });
     const rows = (read.items as { id: string; fields?: Field[] }[] | undefined) ?? [];
     if (!columns.size) columns = columnsFrom((read.list as { list_metadata?: { schema?: unknown } } | undefined)?.list_metadata?.schema);
     if (!columns.size) {

@@ -141,6 +141,18 @@ test("a later sync adds nothing twice and changes only what the desk changed", a
   assert.equal(world.rows(cedarId).length, 3);
 });
 
+// Decision 97: seen live, a list made before decision 95 still opened as "no access" from the HQ bookmark.
+test("a list made before the HQ was shared gets the HQ's read access on the next sync", async t => {
+  const { steve, world } = await setUp(t);
+  await connectAll(steve);
+  const hub = world.byName(HUB_NAME)!;
+  const [[, cedar]] = [...world.lists.entries()];
+  delete cedar.access[hub.id];
+  await syncCalendars(botRequest);
+  assert.equal(cedar.access[hub.id], "read");
+  assert.equal(Object.values(cedar.access).filter(level => level !== "read").length, 0, "read only");
+});
+
 test("on a free workspace Steve skips the lists without an error", async t => {
   const { steve, world } = await setUp(t, { lists: false });
   await connectAll(steve);

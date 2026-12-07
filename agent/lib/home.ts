@@ -18,6 +18,7 @@ import { desk, DeskProblem } from "./desk-client.ts";
 import type { CardSummary, Digest, Room, Schedule, WarRoom } from "./desk-types.ts";
 import { userOf } from "./canvas.ts";
 import { roomChannels } from "./room-slack.ts";
+import { warRoomStates } from "./warroom.ts";
 
 const id = /^[A-Z0-9]+$/;
 
@@ -84,6 +85,8 @@ type RoleFacts = {
   actor: string; teamId: string; now: Date; link?: string;
   cards: CardSummary[]; rooms: Room[]; channels: Map<string, string>;
   digests: Digest[]; warrooms: WarRoom[]; schedule: Schedule | null;
+  /** Decision 97: a war room stood down today is not called open. */
+  warroomStates?: Map<string, "open" | "stood_down">;
 };
 
 const SOON = 2 * 60 * 60_000;
@@ -119,9 +122,10 @@ export function drawRoleSection(role: Role, facts: RoleFacts): SlackBlock[] {
   const blocks: SlackBlock[] = [{ type: "divider" }];
   if (role === "exec") {
     blocks.push(section("*🏛️ At a glance*"));
-    const crises = facts.warrooms.filter(room => room.crisis);
+    const stoodDown = (room: WarRoom) => facts.warroomStates?.get(room.id) === "stood_down";
+    const crises = facts.warrooms.filter(room => room.crisis && !stoodDown(room));
     const lines = facts.warrooms.map(room => room.crisis
-      ? `🔴 *${escapeSlack(room.group)}*: crisis, war room open${room.signal ? ` · 📈 ${escapeSlack(room.signal.label)} +${room.signal.delta_percent}%` : ""}`
+      ? `${stoodDown(room) ? "🟠" : "🔴"} *${escapeSlack(room.group)}*: crisis, war room ${stoodDown(room) ? "stood down today" : "open"}${room.signal ? ` · 📈 ${escapeSlack(room.signal.label)} +${room.signal.delta_percent}%` : ""}`
       : `🟢 *${escapeSlack(room.group)}*: calm`);
     if (facts.schedule) {
       for (const space of facts.schedule.spaces) {
@@ -184,7 +188,8 @@ async function roleBlocks(request: SlackInboundEventContext["slack"]["request"],
       quiet(desk.listSchedule(), null),
       role === "manager" ? quiet(roomChannels(request), new Map<string, string>()) : Promise.resolve(new Map<string, string>()),
     ]);
-    return { role, blocks: drawRoleSection(role, { actor, teamId, now, link, cards, rooms, channels, digests, warrooms, schedule }) };
+    const warroomStates = role === "exec" ? await quiet(warRoomStates(request, warrooms.filter(room => room.crisis), now), undefined) : undefined;
+    return { role, blocks: drawRoleSection(role, { actor, teamId, now, link, cards, rooms, channels, digests, warrooms, schedule, warroomStates }) };
   } catch {
     return { role: "member" as const, blocks: [] };
   }
