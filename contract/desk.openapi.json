@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1592,6 +1592,155 @@
           }
         }
       }
+    },
+    "/v1/schedule": {
+      "get": {
+        "operationId": "listSchedule",
+        "summary": "What the desk has scheduled",
+        "description": "Decision 93. Service-level and optional: what the desk has scheduled to go out, as it would show it to the rooms of each space. A desk without a schedule returns 404. No actor header.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Schedule"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: this desk keeps no schedule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/schedule/{itemId}/actions": {
+      "post": {
+        "operationId": "actOnScheduled",
+        "summary": "Approve or move a scheduled item",
+        "description": "Decision 93. Optional. The desk decides who may approve or move an item, and answers with the item as it now stands. An `Idempotency-Key` is optional; Steve sends one.",
+        "parameters": [
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 200
+            },
+            "description": "Optional. The same key from the same person returns the first result and changes nothing, so a retry is safe."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The item as it now stands.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduledItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person. `refused`: this person may not do this to this item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no such item, or the desk keeps no schedule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`stale`: the item changed since this version. Read the schedule again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_request`: the action, version or time is missing or wrong, such as a time in the past.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -2996,6 +3145,143 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "required": [
+          "title",
+          "spaces",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 93: the desk's schedule. Steve keeps one shared list per space, named from `title` and the space's label.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The desk's own name for its schedule."
+          },
+          "spaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleSpace"
+            }
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledItem"
+            }
+          }
+        }
+      },
+      "ScheduleSpace": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ScheduledItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "space",
+          "title",
+          "where",
+          "at",
+          "status",
+          "owner",
+          "version"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 93: one scheduled item, in the desk's words.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "space": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The space it belongs to (`ScheduleSpace.id`)."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "where": {
+            "type": "string",
+            "description": "Where it goes out, in the desk's words."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "approved",
+              "done"
+            ],
+            "description": "`waiting`: it needs an approval. `approved`: it goes out at `at`. `done`: it went out."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person responsible, as a chat actor (`slack:<team id>:<user id>`), or null when the desk can't name one in chat."
+          },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ScheduleAction": {
+        "type": "object",
+        "required": [
+          "action",
+          "version"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reschedule"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The new time. Required for `reschedule`."
           }
         }
       }

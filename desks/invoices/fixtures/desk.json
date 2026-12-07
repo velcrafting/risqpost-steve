@@ -6,18 +6,129 @@
   },
   "space_word": "site",
   "spaces": [
-    { "id": "s-north", "label": "North warehouse", "detail": "Deliveries and services for the north site." },
-    { "id": "s-south", "label": "South workshop", "detail": "Tools and repairs for the south site." }
+    {
+      "id": "s-north",
+      "label": "North warehouse",
+      "detail": "Deliveries and services for the north site."
+    },
+    {
+      "id": "s-south",
+      "label": "South workshop",
+      "detail": "Tools and repairs for the south site."
+    }
   ],
   "rooms": [
-    { "id": "room-payables", "name": "steve-payables", "purpose": "Supplier bills waiting for a decision. Steve brings the cards; you decide in your DM.", "kind": "topic", "space": "s-north", "people": ["p-buyer", "p-clerk", "p-finance"], "managers": ["p-finance"], "cards": ["i-101", "i-102", "i-104", "i-105"] },
-    { "id": "room-urgent", "name": "steve-urgent-payables", "purpose": "Urgent or escalated bills, as they happen.", "kind": "escalations", "people": ["p-clerk", "p-finance"], "managers": ["p-finance"] },
-    { "id": "room-numbers", "name": "steve-payables-numbers", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-finance", "p-observer"], "managers": ["p-finance"] }
+    {
+      "id": "room-payables",
+      "name": "steve-payables",
+      "purpose": "Supplier bills waiting for a decision. Steve brings the cards; you decide in your DM.",
+      "kind": "topic",
+      "space": "s-north",
+      "people": [
+        "p-buyer",
+        "p-clerk",
+        "p-finance"
+      ],
+      "managers": [
+        "p-finance"
+      ],
+      "cards": [
+        "i-101",
+        "i-102",
+        "i-104",
+        "i-105"
+      ]
+    },
+    {
+      "id": "room-urgent",
+      "name": "steve-urgent-payables",
+      "purpose": "Urgent or escalated bills, as they happen.",
+      "kind": "escalations",
+      "people": [
+        "p-clerk",
+        "p-finance"
+      ],
+      "managers": [
+        "p-finance"
+      ]
+    },
+    {
+      "id": "room-numbers",
+      "name": "steve-payables-numbers",
+      "purpose": "The desk's numbers: waiting, urgent, on hold and done.",
+      "kind": "report",
+      "people": [
+        "p-finance",
+        "p-observer"
+      ],
+      "managers": [
+        "p-finance"
+      ]
+    }
   ],
   "warrooms": [
-    { "id": "wr-large", "group": "g-large", "slug": "large-bills", "responders": ["p-clerk", "p-finance"], "execs": ["p-finance"], "managers": ["p-finance"], "spike": { "label": "Supplier reports of double billing", "metric": "reports", "window_minutes": 60, "baseline": 2, "current": 14, "series": [1, 2, 2, 3, 6, 14], "samples": [{ "author": "A supplier", "text": "We were paid twice for the same delivery this week." }, { "author": "The north site", "text": "Two suppliers asked about duplicate remittances." }], "card": { "title": "Reports of double payments are spiking", "priority": "urgent", "due_in_minutes": 30, "item": { "text": "Fourteen suppliers reported a double payment in the last hour.", "author": "Supplier desk", "link": null }, "why": "Double payments are hard to recover once they clear. Hold the next batch while finance checks.", "choices": [{ "id": "a", "label": "Hold the next batch", "text": "Hold the next payment batch until finance confirms the duplicates are reversed." }] } } }
+    {
+      "id": "wr-large",
+      "group": "g-large",
+      "slug": "large-bills",
+      "responders": [
+        "p-clerk",
+        "p-finance"
+      ],
+      "execs": [
+        "p-finance"
+      ],
+      "managers": [
+        "p-finance"
+      ],
+      "spike": {
+        "label": "Supplier reports of double billing",
+        "metric": "reports",
+        "window_minutes": 60,
+        "baseline": 2,
+        "current": 14,
+        "series": [
+          1,
+          2,
+          2,
+          3,
+          6,
+          14
+        ],
+        "samples": [
+          {
+            "author": "A supplier",
+            "text": "We were paid twice for the same delivery this week."
+          },
+          {
+            "author": "The north site",
+            "text": "Two suppliers asked about duplicate remittances."
+          }
+        ],
+        "card": {
+          "title": "Reports of double payments are spiking",
+          "priority": "urgent",
+          "due_in_minutes": 30,
+          "item": {
+            "text": "Fourteen suppliers reported a double payment in the last hour.",
+            "author": "Supplier desk",
+            "link": null
+          },
+          "why": "Double payments are hard to recover once they clear. Hold the next batch while finance checks.",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Hold the next batch",
+              "text": "Hold the next payment batch until finance confirms the duplicates are reversed."
+            }
+          ]
+        }
+      }
+    }
   ],
-  "execs": ["p-finance"],
+  "execs": [
+    "p-finance"
+  ],
   "drafts": {
     "group": "g-large",
     "title": "A drafted reply to a chat thread",
@@ -25,10 +136,26 @@
     "due_in_minutes": 60
   },
   "people": [
-    { "id": "p-buyer", "display_name": "Tav Vellan", "role": "buyer" },
-    { "id": "p-clerk", "display_name": "Sela Mordren", "role": "finance clerk" },
-    { "id": "p-finance", "display_name": "Neri Halvek", "role": "finance lead" },
-    { "id": "p-observer", "display_name": "Rook Dalmere", "role": "observer" }
+    {
+      "id": "p-buyer",
+      "display_name": "Tav Vellan",
+      "role": "buyer"
+    },
+    {
+      "id": "p-clerk",
+      "display_name": "Sela Mordren",
+      "role": "finance clerk"
+    },
+    {
+      "id": "p-finance",
+      "display_name": "Neri Halvek",
+      "role": "finance lead"
+    },
+    {
+      "id": "p-observer",
+      "display_name": "Rook Dalmere",
+      "role": "observer"
+    }
   ],
   "checks": [
     {
@@ -40,7 +167,9 @@
     {
       "id": "no-bypass",
       "kind": "banned_phrase",
-      "phrases": ["skip verification"],
+      "phrases": [
+        "skip verification"
+      ],
       "message": "The approval note must keep verification in place."
     }
   ],
@@ -48,11 +177,20 @@
     {
       "id": "g-small",
       "label": "Under 1,000",
-      "visible_to": ["p-buyer"],
-      "deciders": ["p-buyer"],
-      "approvers": ["p-buyer"],
+      "visible_to": [
+        "p-buyer"
+      ],
+      "deciders": [
+        "p-buyer"
+      ],
+      "approvers": [
+        "p-buyer"
+      ],
       "second_approval": false,
-      "checks": ["length", "no-bypass"],
+      "checks": [
+        "length",
+        "no-bypass"
+      ],
       "skip_reasons": [],
       "decline_reasons": [],
       "hold_note_required": false,
@@ -62,15 +200,45 @@
       "id": "g-large",
       "label": "1,000 and over",
       "visible_to": "all",
-      "deciders": ["p-clerk", "p-finance"],
-      "approvers": ["p-finance"],
+      "deciders": [
+        "p-clerk",
+        "p-finance"
+      ],
+      "approvers": [
+        "p-finance"
+      ],
       "second_approval": true,
-      "checks": ["length", "no-bypass"],
-      "skip_reasons": [{ "id": "s-handled", "label": "Already handled elsewhere" }, { "id": "s-duplicate", "label": "A duplicate" }],
-      "decline_reasons": [{ "id": "d-amount", "label": "The amount is wrong" }, { "id": "d-terms", "label": "The terms need checking" }],
+      "checks": [
+        "length",
+        "no-bypass"
+      ],
+      "skip_reasons": [
+        {
+          "id": "s-handled",
+          "label": "Already handled elsewhere"
+        },
+        {
+          "id": "s-duplicate",
+          "label": "A duplicate"
+        }
+      ],
+      "decline_reasons": [
+        {
+          "id": "d-amount",
+          "label": "The amount is wrong"
+        },
+        {
+          "id": "d-terms",
+          "label": "The terms need checking"
+        }
+      ],
       "hold_note_required": true,
       "escalation_reasons": [
-        { "id": "r-finance", "label": "Needs the finance lead", "to": "p-finance" }
+        {
+          "id": "r-finance",
+          "label": "Needs the finance lead",
+          "to": "p-finance"
+        }
       ]
     }
   ],
@@ -78,7 +246,16 @@
     {
       "id": "i-101",
       "group": "g-small",
-      "details": [{ "name": "Team", "value": "Shipping" }, { "name": "Cost type", "value": "Supplies" }],
+      "details": [
+        {
+          "name": "Team",
+          "value": "Shipping"
+        },
+        {
+          "name": "Cost type",
+          "value": "Supplies"
+        }
+      ],
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 35,
@@ -91,13 +268,26 @@
       },
       "why": "Receiving matched the delivery. The buyer can approve it before the next payment batch.",
       "choices": [
-        { "id": "a", "label": "Approve the matched delivery", "text": "Approved for the next payment batch. Receiving matched the purchase order." }
+        {
+          "id": "a",
+          "label": "Approve the matched delivery",
+          "text": "Approved for the next payment batch. Receiving matched the purchase order."
+        }
       ]
     },
     {
       "id": "i-102",
       "group": "g-small",
-      "details": [{ "name": "Team", "value": "Quality" }, { "name": "Cost type", "value": "Service" }],
+      "details": [
+        {
+          "name": "Team",
+          "value": "Quality"
+        },
+        {
+          "name": "Cost type",
+          "value": "Service"
+        }
+      ],
       "waiting_on": "p-buyer",
       "priority": "normal",
       "due_in_minutes": 70,
@@ -110,13 +300,26 @@
       },
       "why": "The buyer confirmed that the service covered the equipment in the order.",
       "choices": [
-        { "id": "a", "label": "Approve the service", "text": "Approved. The service report covers all four gauges." }
+        {
+          "id": "a",
+          "label": "Approve the service",
+          "text": "Approved. The service report covers all four gauges."
+        }
       ]
     },
     {
       "id": "i-103",
       "group": "g-large",
-      "details": [{ "name": "Team", "value": "Facilities" }, { "name": "Cost type", "value": "Repair" }],
+      "details": [
+        {
+          "name": "Team",
+          "value": "Facilities"
+        },
+        {
+          "name": "Cost type",
+          "value": "Repair"
+        }
+      ],
       "waiting_on": "p-clerk",
       "priority": "urgent",
       "due_in_minutes": 12,
@@ -129,13 +332,26 @@
       },
       "why": "The payment cutoff is close. The finance lead needs to confirm the extra charge.",
       "choices": [
-        { "id": "a", "label": "Approve the repair and callout", "text": "Approved. The emergency callout charge matches the signed service record." }
+        {
+          "id": "a",
+          "label": "Approve the repair and callout",
+          "text": "Approved. The emergency callout charge matches the signed service record."
+        }
       ]
     },
     {
       "id": "i-104",
       "group": "g-large",
-      "details": [{ "name": "Team", "value": "Warehouse" }, { "name": "Cost type", "value": "Equipment" }],
+      "details": [
+        {
+          "name": "Team",
+          "value": "Warehouse"
+        },
+        {
+          "name": "Cost type",
+          "value": "Equipment"
+        }
+      ],
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 45,
@@ -148,13 +364,26 @@
       },
       "why": "The clerk can review the delivery for the finance lead. Observers can see it.",
       "choices": [
-        { "id": "a", "label": "Approve the rack delivery", "text": "Approved. The racks and fittings match the purchase order." }
+        {
+          "id": "a",
+          "label": "Approve the rack delivery",
+          "text": "Approved. The racks and fittings match the purchase order."
+        }
       ]
     },
     {
       "id": "i-105",
       "group": "g-large",
-      "details": [{ "name": "Team", "value": "Workshop" }, { "name": "Cost type", "value": "Equipment" }],
+      "details": [
+        {
+          "name": "Team",
+          "value": "Workshop"
+        },
+        {
+          "name": "Cost type",
+          "value": "Equipment"
+        }
+      ],
       "waiting_on": "p-clerk",
       "priority": "normal",
       "due_in_minutes": 120,
@@ -167,9 +396,40 @@
       },
       "why": "The price and quantity match. The clerk can send a choice to the finance lead for approval.",
       "choices": [
-        { "id": "a", "label": "Approve the lamp delivery", "text": "Approved for the next payment batch. The lamps passed receiving inspection." },
-        { "id": "b", "label": "Approve for the next cycle", "text": "Approved for the following payment batch. The delivery matched the purchase order." }
+        {
+          "id": "a",
+          "label": "Approve the lamp delivery",
+          "text": "Approved for the next payment batch. The lamps passed receiving inspection."
+        },
+        {
+          "id": "b",
+          "label": "Approve for the next cycle",
+          "text": "Approved for the following payment batch. The delivery matched the purchase order."
+        }
       ]
     }
-  ]
+  ],
+  "schedule": {
+    "title": "Payment run",
+    "items": [
+      {
+        "id": "sch-north-1",
+        "space": "s-north",
+        "title": "Weekly supplier batch, north",
+        "where": "Bank transfer",
+        "in_minutes": 240,
+        "status": "waiting",
+        "owner": "p-clerk"
+      },
+      {
+        "id": "sch-south-1",
+        "space": "s-south",
+        "title": "Workshop tools reorder",
+        "where": "Card",
+        "in_minutes": 1680,
+        "status": "approved",
+        "owner": "p-buyer"
+      }
+    ]
+  }
 }

@@ -254,6 +254,35 @@ export type ListeningSpike = {
   "at": string;
 };
 
+export type Schedule = {
+  "title": string;
+  "spaces": Array<ScheduleSpace>;
+  "items": Array<ScheduledItem>;
+};
+
+export type ScheduleSpace = {
+  "id": string;
+  "label": string;
+};
+
+export type ScheduledItem = {
+  "id": string;
+  "space": string;
+  "title": string;
+  "where": string;
+  "at": string;
+  "status": "waiting" | "approved" | "done";
+  "owner": string | null;
+  "owner_name"?: string | null;
+  "version": string;
+};
+
+export type ScheduleAction = {
+  "action": "approve" | "reschedule";
+  "version": string;
+  "at"?: string;
+};
+
 export type ProblemCode = Problem["code"];
 export type Priority = CardSummary["priority"];
 export type CardState = Card["state"];

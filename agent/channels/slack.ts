@@ -29,6 +29,7 @@ import { handleWarRoomAction } from "../lib/warroom.ts";
 import { handleHubAction, handleMemberJoined } from "../lib/hub.ts";
 import { handleReasonView, REASON_FORM } from "../lib/reason-form.ts";
 import { CONNECT_FORM, handleConnectView } from "../lib/connect.ts";
+import { CALENDAR_FORM, handleCalendarAction, handleMoveView } from "../lib/calendar.ts";
 import { handleLinkShared } from "../lib/unfurl.ts";
 import { viewedFrom, viewedGuidance } from "../lib/viewed-context.ts";
 import { botTokenFor, verifySlackWorkspace } from "../lib/workspaces.ts";
@@ -71,8 +72,9 @@ export default slackChannel({
   },
   // The Edit form's submit and cancel (decision 77): checked and filed with no model.
   // Decision 83: the reason form for Hold, Skip and Decline.
-  // Decision 90: the /steve connect picker.
+  // Decision 90: the /steve connect picker. Decision 93: the reschedule form.
   onView(event, ctx) {
+    if (event.callbackId === CALENDAR_FORM.callbackId) return event.type === "submit" ? handleMoveView(event, ctx) : undefined;
     if (event.callbackId === CONNECT_FORM.callbackId) return event.type === "submit" ? handleConnectView(event, ctx) : undefined;
     return event.callbackId === REASON_FORM.callbackId ? handleReasonView(event, ctx) : handleEditView(event, ctx);
   },
@@ -82,6 +84,7 @@ export default slackChannel({
     if (await handleRoomAction(action, ctx)) return;
     if (await handleWarRoomAction(action, ctx)) return;
     if (await handleHubAction(action, ctx)) return;
+    if (await handleCalendarAction(action, ctx)) return;
     await handleCardAction(action, ctx, startEdit);
   },
 });

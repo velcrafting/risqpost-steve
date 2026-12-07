@@ -103,6 +103,8 @@ export default defineChannel({
     write("/v1/rooms/:roomId/joins"),
     api("/v1/spaces"),
     write("/v1/spaces/connections"),
+    api("/v1/schedule"),
+    write("/v1/schedule/:itemId/actions"),
     api(ROLE_PATH, "PUT"),
     write(SPIKE_PATH),
     // A card's public page, for link previews: /eve/v1/desk/cards/<id>.

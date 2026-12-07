@@ -43,6 +43,7 @@ Everything Steve does in Slack uses Slack's own surfaces. Buttons and commands r
 - **The Home tab** shows your queue. The **What's waiting** shortcut opens it from anywhere.
 - **`/steve connect`** sets a workspace up in one step: link to the desk if needed, pick what to bring in, and Steve builds the rooms, their command centers, his HQ and the bookmarks, with one message that ticks off each piece as it lands.
 - **A listening spike** opens the war room by itself: the desk flags the crisis, and Steve brings the room up with a chart of the spike in its canvas. Fire a made-up one with `node standin/spike.mjs`.
+- **The content calendar** is a shared Slack List per brand (paid plans), kept in step with the desk and bookmarked in Steve's HQ. `/steve calendar` sends you the next 7 days with **Approve** and **Reschedule**; the desk decides.
 - **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve brief` makes your brief. `/steve bookmark` adds Steve to a channel's bookmarks.
 - **How it landed:** some minutes after an approved answer goes out, the desk reports reach, engagement and sentiment, and Steve posts "📈 How it landed" in the card's thread for whoever decided and followed it. The brief and each command center show the same.
 - **Link previews:** paste a card's link and Steve unfurls it. Your own DM shows the card; a channel shows only that a decision is waiting.

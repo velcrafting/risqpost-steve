@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type {
   AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom, JoinAnswer,
   SpaceList, CardResult, Signal,
+  Schedule, ScheduledItem,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -46,6 +47,9 @@ type FixtureWarRoom = Pick<WarRoom, "id" | "slug"> & {
 /** Decision 82: where a drafted reply to a chat thread goes, if this desk takes drafts. */
 type FixtureDrafts = { group: string; title: string; why: string; due_in_minutes: number };
 
+/** Decision 93: one scheduled item, due some minutes from the stand-in's start. */
+type FixtureScheduled = Pick<ScheduledItem, "id" | "space" | "title" | "where" | "status"> & { in_minutes: number; owner: string };
+
 /** Decision 90: a part of the desk a chat workspace can connect. */
 type FixtureSpace = { id: string; label: string; detail?: string };
 
@@ -56,6 +60,8 @@ export type Fixture = {
   spaces?: FixtureSpace[];
   rooms?: FixtureRoom[];
   warrooms?: FixtureWarRoom[];
+  /** Decision 93: what the desk has scheduled, and its name for the schedule. */
+  schedule?: { title: string; items: FixtureScheduled[] };
   /** Decision 87: the people who get the executive brief. */
   execs?: string[];
   drafts?: FixtureDrafts;
@@ -334,6 +340,60 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     if (unknown !== undefined) throw invalidRequest(`This desk has no ${list.word} with the id ${String(unknown)}.`);
     for (const id of space_ids) connected.add(id as string);
     return spaceList();
+  }
+
+  /** Decision 93: the schedule, made up from the fixture at the stand-in's start. */
+  const scheduled = new Map((fixture.schedule?.items ?? []).map(({ in_minutes, ...item }) => [item.id, {
+    ...item, at: startedAt + in_minutes * 60_000, version: 1,
+  }]));
+  const scheduleAnswers = new Map<string, ScheduledItem>();
+
+  function scheduledView(item: NonNullable<ReturnType<typeof scheduled.get>>, actors: ActorMap): ScheduledItem {
+    const person = people.get(item.owner);
+    return {
+      id: item.id, space: item.space, title: item.title, where: item.where, at: new Date(item.at).toISOString(),
+      status: item.status === "approved" && item.at <= now() ? "done" : item.status,
+      owner: roomActors([item.owner], actors)[0] ?? null, owner_name: person?.display_name ?? null, version: String(item.version),
+    };
+  }
+
+  function listSchedule(actors: ActorMap): Schedule {
+    if (!fixture.schedule) throw new DeskError(404, { code: "not_found", message: "This desk keeps no schedule." });
+    return {
+      title: fixture.schedule.title,
+      spaces: (fixture.spaces ?? []).map(({ id, label }) => ({ id, label })),
+      items: [...scheduled.values()].sort((a, b) => a.at - b.at).map(item => scheduledView(item, actors)),
+    };
+  }
+
+  /** Decision 93: the owner or a manager of one of the space's rooms may approve or move an item. */
+  function actOnScheduled(person: FixturePerson, itemId: string, key: string | null, value: unknown, actors: ActorMap): ScheduledItem {
+    const remembered = key ? scheduleAnswers.get(`${person.id}:${key}`) : undefined;
+    if (remembered) return remembered;
+    const item = fixture.schedule && scheduled.get(itemId);
+    if (!item) throw new DeskError(404, { code: "not_found", message: "This item was not found." });
+    const { action, version, at } = objectBody(value, ["action", "version", "at"]);
+    if (action !== "approve" && action !== "reschedule") throw invalidRequest("Send approve or reschedule.");
+    if (typeof version !== "string") throw invalidRequest("Send the item's version.");
+    const managers = (fixture.rooms ?? []).filter(room => room.space === item.space).flatMap(room => room.managers);
+    if (item.owner !== person.id && !managers.includes(person.id)) {
+      throw new DeskError(403, { code: "refused", message: "Only its owner or a manager of its rooms can change this item." });
+    }
+    if (version !== String(item.version)) throw new DeskError(409, { code: "stale", message: "This item changed. Open the calendar again and retry." });
+    if (item.status === "approved" && item.at <= now()) throw invalidRequest("This item already went out.");
+    if (action === "approve") {
+      if (item.status !== "waiting") throw invalidRequest("This item is already approved.");
+      item.status = "approved";
+    } else {
+      const when = typeof at === "string" ? Date.parse(at) : NaN;
+      if (!Number.isFinite(when)) throw invalidRequest("Send the new time.");
+      if (when <= now()) throw invalidRequest("Pick a time in the future.");
+      item.at = when;
+    }
+    item.version++;
+    const answer = scheduledView(item, actors);
+    if (key) scheduleAnswers.set(`${person.id}:${key}`, answer);
+    return answer;
   }
 
   function listRooms(actors: ActorMap): Room[] {
@@ -837,6 +897,8 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     requestRoomJoin,
     listWarRooms,
     fireSpike,
+    listSchedule,
+    actOnScheduled,
     /** Decision 87: the executives, as chat actors. */
     listExecs: (actors: ActorMap) => roomActors(fixture.execs ?? [], actors),
     listWaiting,

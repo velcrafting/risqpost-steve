@@ -11,6 +11,7 @@
  */
 import type { SlackHandle, SlackViewContext, SlackViewResponse, SlackViewSubmitEvent } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
+import { calendarSummary, syncCalendars } from "./calendar.ts";
 import { drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Room, Space } from "./desk-types.ts";
@@ -104,8 +105,9 @@ export async function runConnect(slack: Pick<SlackHandle, "request">, { actor, u
     { label: "Rooms", state: "waiting" },
     { label: "Command centers", state: "waiting" },
     { label: "Steve's HQ and bookmarks", state: "waiting" },
+    { label: "Shared calendars", state: "waiting" },
   ];
-  const [, , rooms, centers, hq] = steps;
+  const [, , rooms, centers, hq, calendars] = steps;
   const placed = await sendToDm(slack, userId, drawProgress(steps));
   const redraw = async (finish?: { hub?: string }) => {
     if (!placed?.ts) return;
@@ -139,6 +141,10 @@ export async function runConnect(slack: Pick<SlackHandle, "request">, { actor, u
     hub = await findHub(request);
     hq.state = hub ? "done" : "failed";
     if (hub) hq.detail = `<#${hub}>, the same bookmarks in every room`;
+    // Decision 93: the desk's schedule as a shared list per space.
+    calendars.state = "running";
+    await redraw();
+    Object.assign(calendars, calendarSummary(await syncCalendars(request)));
   } catch {
     for (const step of steps) if (step.state === "waiting" || step.state === "running") step.state = "failed";
   }

@@ -8,6 +8,7 @@ import { botRequest } from "../lib/card-follow.ts";
 import { refreshCommandCenters } from "../lib/command-center.ts";
 import { refreshHub } from "../lib/hub.ts";
 import { syncWarRooms } from "../lib/warroom.ts";
+import { syncCalendars } from "../lib/calendar.ts";
 
 export const PULSE_EVERY_MINUTES = 15;
 
@@ -18,5 +19,7 @@ export default defineSchedule({
     waitUntil(refreshCommandCenters(botRequest).then(centers => refreshHub(botRequest, centers)));
     // Decision 86: war rooms open for new crises, and their canvases and live topics stay current.
     waitUntil(syncWarRooms(botRequest));
+    // Decision 93: each space's shared schedule list follows the desk.
+    waitUntil(syncCalendars(botRequest));
   },
 });

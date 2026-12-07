@@ -6,7 +6,7 @@
  */
 import { ACTOR_HEADER } from "./actor.ts";
 import { deskToken, deskUrl } from "./config.ts";
-import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer, SpaceList, CardResult } from "./desk-types.ts";
+import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer, SpaceList, CardResult, Schedule, ScheduleAction, ScheduledItem } from "./desk-types.ts";
 
 /** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
 export class DeskProblem extends Error {
@@ -78,6 +78,13 @@ export const desk = {
   /** Optional (decision 90): connect spaces to this chat workspace. The desk decides who may. */
   connectSpaces: (actor: string, spaceIds: string[], idempotencyKey: string) =>
     call<SpaceList>({ method: "POST", path: "/v1/spaces/connections", actor, body: { space_ids: spaceIds }, idempotencyKey }),
+
+  /** Service-level and optional (decision 93): what the desk has scheduled, by space. No actor. */
+  listSchedule: () => call<Schedule>({ method: "GET", path: "/v1/schedule" }),
+
+  /** Optional (decision 93): approve or move a scheduled item. The desk decides who may. */
+  actOnScheduled: (actor: string, itemId: string, body: ScheduleAction, idempotencyKey: string) =>
+    call<ScheduledItem>({ method: "POST", path: `/v1/schedule/${encodeURIComponent(itemId)}/actions`, actor, body, idempotencyKey }),
 
   listWaiting: (actor: string) =>
     call<{ cards: CardSummary[] }>({ method: "GET", path: "/v1/waiting", actor }),

@@ -77,6 +77,7 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         else if (write.operation === "drafts") fresh.proposeDraft(write.actor, person, write.key, write.body);
         else if (write.operation === "joins") fresh.requestRoomJoin(person, write.card);
         else if (write.operation === "spaces") fresh.connectSpaces(person, write.body);
+        else if (write.operation === "schedule") fresh.actOnScheduled(person, write.card, write.key, write.body, actorMap());
         else if (write.operation === "suggestions") fresh.suggestEdit(write.actor, person, write.card, write.key, write.body);
         else fresh.write(write.actor, person, write.card, write.operation, write.key, write.body);
       } catch {
@@ -222,6 +223,9 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       if (request.method === "GET" && path === "/v1/execs") {
         return Response.json({ execs: desk.listExecs(map) });
       }
+      if (request.method === "GET" && path === "/v1/schedule") {
+        return Response.json(desk.listSchedule(map));
+      }
       if (request.method === "GET" && path === "/v1/warrooms") {
         return Response.json({ warrooms: desk.listWarRooms(map) });
       }
@@ -261,6 +265,19 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         );
         announce(made.id, context);
         return Response.json(made, { status: 201 });
+      }
+      const scheduled = /^\/v1\/schedule\/([^/]+)\/actions$/.exec(path);
+      if (scheduled && request.method === "POST") {
+        // Decision 93: the desk decides who may approve or move a scheduled item.
+        const itemId = decodeURIComponent(scheduled[1]);
+        const body: unknown = await request.json().catch(() => undefined);
+        const key = request.headers.get("idempotency-key");
+        const at = now();
+        const item = await record(
+          (next) => { next.writes.push({ at, actor, person: person.id, card: itemId, operation: "schedule", key, body }); },
+          () => desk.actOnScheduled(person, itemId, key, body, map),
+        );
+        return Response.json(item);
       }
       const join = /^\/v1\/rooms\/([^/]+)\/joins$/.exec(path);
       if (join && request.method === "POST") {

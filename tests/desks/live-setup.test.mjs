@@ -70,8 +70,10 @@ test("the Slack manifest grants exactly the intended access and enables direct m
   assert.deepEqual(manifest.oauth_config.scopes, {
     bot: ["app_mentions:read", "chat:write", "commands", "im:history", "im:write", "pins:write", "reactions:write", "bookmarks:write",
       "canvases:write", "links:read", "links:write", "groups:read", "groups:write", "groups:history", "assistant:write",
-      "channels:manage", "channels:read", "bookmarks:read"],
+      "channels:manage", "channels:read", "bookmarks:read", "lists:read", "lists:write"],
   });
+  // Decision 93: a shared schedule list per space (`lists:write` to make it, fill it and share it with the rooms,
+  // `lists:read` to read its rows so nothing is added twice). Slack offers Lists on paid plans only.
   // Decision 88: the public #steve-hq lobby (`channels:manage` to make it and invite, `channels:read` to find it
   // again and count room members), and the same bookmarks in every room (`bookmarks:read` to not add them twice).
   // Decision 81: Slack's agent messaging. Prompts come from the desk when the Messages tab opens; a fixed

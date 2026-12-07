@@ -6,19 +6,159 @@
   },
   "space_word": "brand",
   "spaces": [
-    { "id": "s-cedarline", "label": "Cedarline", "detail": "Outdoor gear. Customer care, voice and social." },
-    { "id": "s-harbor", "label": "Harbor & Pine", "detail": "Home goods. Social replies on the second account." }
+    {
+      "id": "s-cedarline",
+      "label": "Cedarline",
+      "detail": "Outdoor gear. Customer care, voice and social."
+    },
+    {
+      "id": "s-harbor",
+      "label": "Harbor & Pine",
+      "detail": "Home goods. Social replies on the second account."
+    }
   ],
   "rooms": [
-    { "id": "room-care", "name": "steve-customer-care", "purpose": "Customer care: orders, questions and complaints. Steve brings the cards; you decide in your DM.", "kind": "topic", "space": "s-cedarline", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-101", "c-104"] },
-    { "id": "room-voice", "name": "steve-voice-and-social", "purpose": "Brand narrative, voice and social replies, including defensive communications.", "kind": "topic", "space": "s-cedarline", "people": ["p-reviewer", "p-approver", "p-lead"], "managers": ["p-lead", "p-owner"], "cards": ["c-102", "c-103", "c-301"] },
-    { "id": "room-escalations", "name": "steve-escalations", "purpose": "High priority: every urgent or escalated card, as it happens.", "kind": "escalations", "people": ["p-lead", "p-approver", "p-legal"], "managers": ["p-lead", "p-owner"] },
-    { "id": "room-report", "name": "steve-report", "purpose": "The desk's numbers: waiting, urgent, on hold and done.", "kind": "report", "people": ["p-lead", "p-owner"], "managers": ["p-lead", "p-owner"] }
+    {
+      "id": "room-care",
+      "name": "steve-customer-care",
+      "purpose": "Customer care: orders, questions and complaints. Steve brings the cards; you decide in your DM.",
+      "kind": "topic",
+      "space": "s-cedarline",
+      "people": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "cards": [
+        "c-101",
+        "c-104"
+      ]
+    },
+    {
+      "id": "room-voice",
+      "name": "steve-voice-and-social",
+      "purpose": "Brand narrative, voice and social replies, including defensive communications.",
+      "kind": "topic",
+      "space": "s-cedarline",
+      "people": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "cards": [
+        "c-102",
+        "c-103",
+        "c-301"
+      ]
+    },
+    {
+      "id": "room-escalations",
+      "name": "steve-escalations",
+      "purpose": "High priority: every urgent or escalated card, as it happens.",
+      "kind": "escalations",
+      "people": [
+        "p-lead",
+        "p-approver",
+        "p-legal"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ]
+    },
+    {
+      "id": "room-report",
+      "name": "steve-report",
+      "purpose": "The desk's numbers: waiting, urgent, on hold and done.",
+      "kind": "report",
+      "people": [
+        "p-lead",
+        "p-owner"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ]
+    }
   ],
   "warrooms": [
-    { "id": "wr-cedarline", "group": "g-brand", "slug": "cedarline", "responders": ["p-reviewer", "p-approver", "p-legal"], "execs": ["p-owner"], "managers": ["p-lead", "p-owner"], "spike": { "label": "Mentions of Cedarline", "metric": "mentions", "window_minutes": 30, "baseline": 180, "current": 1120, "series": [170, 190, 175, 210, 260, 540, 1120], "samples": [{ "author": "A member of the public", "text": "Cedarline emails everywhere today. Did they get hacked?" }, { "author": "A local reporter", "text": "Asking Cedarline for comment on the leak claims going round." }, { "author": "A long-time customer", "text": "Waiting to hear from Cedarline before I change my password." }], "card": { "title": "Mentions of a leak are spiking", "priority": "urgent", "due_in_minutes": 20, "item": { "text": "Mentions of Cedarline are up sharply in 30 minutes, most about the leak claim.", "author": "Listening", "link": null }, "why": "Listening flagged a spike tied to the leak claim. One clear holding statement beats many replies.", "choices": [{ "id": "a", "label": "Holding statement", "text": "We know people are worried about their emails. We are looking into it now and will share what we find within the hour." }] } } }
+    {
+      "id": "wr-cedarline",
+      "group": "g-brand",
+      "slug": "cedarline",
+      "responders": [
+        "p-reviewer",
+        "p-approver",
+        "p-legal"
+      ],
+      "execs": [
+        "p-owner"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "spike": {
+        "label": "Mentions of Cedarline",
+        "metric": "mentions",
+        "window_minutes": 30,
+        "baseline": 180,
+        "current": 1120,
+        "series": [
+          170,
+          190,
+          175,
+          210,
+          260,
+          540,
+          1120
+        ],
+        "samples": [
+          {
+            "author": "A member of the public",
+            "text": "Cedarline emails everywhere today. Did they get hacked?"
+          },
+          {
+            "author": "A local reporter",
+            "text": "Asking Cedarline for comment on the leak claims going round."
+          },
+          {
+            "author": "A long-time customer",
+            "text": "Waiting to hear from Cedarline before I change my password."
+          }
+        ],
+        "card": {
+          "title": "Mentions of a leak are spiking",
+          "priority": "urgent",
+          "due_in_minutes": 20,
+          "item": {
+            "text": "Mentions of Cedarline are up sharply in 30 minutes, most about the leak claim.",
+            "author": "Listening",
+            "link": null
+          },
+          "why": "Listening flagged a spike tied to the leak claim. One clear holding statement beats many replies.",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Holding statement",
+              "text": "We know people are worried about their emails. We are looking into it now and will share what we find within the hour."
+            }
+          ]
+        }
+      }
+    }
   ],
-  "execs": ["p-owner"],
+  "execs": [
+    "p-owner"
+  ],
   "drafts": {
     "group": "g-brand",
     "title": "A drafted reply to a chat thread",
@@ -120,8 +260,26 @@
         "no-promise",
         "no-dm-ask"
       ],
-      "skip_reasons": [{ "id": "s-handled", "label": "Already handled elsewhere" }, { "id": "s-no-answer", "label": "Needs no answer" }],
-      "decline_reasons": [{ "id": "d-tone", "label": "The tone is wrong" }, { "id": "d-facts", "label": "The facts need checking" }],
+      "skip_reasons": [
+        {
+          "id": "s-handled",
+          "label": "Already handled elsewhere"
+        },
+        {
+          "id": "s-no-answer",
+          "label": "Needs no answer"
+        }
+      ],
+      "decline_reasons": [
+        {
+          "id": "d-tone",
+          "label": "The tone is wrong"
+        },
+        {
+          "id": "d-facts",
+          "label": "The facts need checking"
+        }
+      ],
       "hold_note_required": true,
       "escalation_reasons": [
         {
@@ -162,7 +320,16 @@
     {
       "id": "c-101",
       "group": "g-brand",
-      "details": [{ "name": "Route", "value": "Customer care" }, { "name": "Status", "value": "Choices ready" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Customer care"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 40,
@@ -191,7 +358,16 @@
       "id": "c-102",
       "group": "g-brand",
       "crisis": true,
-      "details": [{ "name": "Route", "value": "Trust and safety" }, { "name": "Status", "value": "Legal may be needed" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Trust and safety"
+        },
+        {
+          "name": "Status",
+          "value": "Legal may be needed"
+        }
+      ],
       "waiting_on": "p-reviewer",
       "priority": "urgent",
       "due_in_minutes": 15,
@@ -214,7 +390,16 @@
     {
       "id": "c-103",
       "group": "g-brand",
-      "details": [{ "name": "Route", "value": "Community" }, { "name": "Status", "value": "Choices ready" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Community"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
       "waiting_on": "p-reviewer",
       "priority": "normal",
       "due_in_minutes": 180,
@@ -237,7 +422,16 @@
     {
       "id": "c-104",
       "group": "g-brand",
-      "details": [{ "name": "Route", "value": "Complaints" }, { "name": "Status", "value": "On hold" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Complaints"
+        },
+        {
+          "name": "Status",
+          "value": "On hold"
+        }
+      ],
       "waiting_on": "p-lead",
       "priority": "normal",
       "due_in_minutes": 300,
@@ -261,7 +455,16 @@
     {
       "id": "c-201",
       "group": "g-personal",
-      "details": [{ "name": "Route", "value": "Events" }, { "name": "Status", "value": "Awaiting review" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Events"
+        },
+        {
+          "name": "Status",
+          "value": "Awaiting review"
+        }
+      ],
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 240,
@@ -284,7 +487,16 @@
     {
       "id": "c-301",
       "group": "g-second",
-      "details": [{ "name": "Route", "value": "Social" }, { "name": "Status", "value": "Second approval" }],
+      "details": [
+        {
+          "name": "Route",
+          "value": "Social"
+        },
+        {
+          "name": "Status",
+          "value": "Second approval"
+        }
+      ],
       "waiting_on": "p-owner",
       "priority": "normal",
       "due_in_minutes": 300,
@@ -304,5 +516,55 @@
         }
       ]
     }
-  ]
+  ],
+  "schedule": {
+    "title": "Content calendar",
+    "items": [
+      {
+        "id": "sch-trail",
+        "space": "s-cedarline",
+        "title": "Trail season kickoff: carousel of five routes",
+        "where": "Instagram",
+        "in_minutes": 180,
+        "status": "waiting",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-care",
+        "space": "s-cedarline",
+        "title": "How to wash a down jacket, a short video",
+        "where": "TikTok",
+        "in_minutes": 1500,
+        "status": "approved",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-hiring",
+        "space": "s-cedarline",
+        "title": "We're hiring: store lead in the north",
+        "where": "LinkedIn",
+        "in_minutes": 2940,
+        "status": "waiting",
+        "owner": "p-lead"
+      },
+      {
+        "id": "sch-linen",
+        "space": "s-harbor",
+        "title": "Linen week: three ways to make a bed",
+        "where": "Instagram",
+        "in_minutes": 300,
+        "status": "waiting",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-letter",
+        "space": "s-harbor",
+        "title": "Winter letter to subscribers",
+        "where": "Newsletter",
+        "in_minutes": 4380,
+        "status": "approved",
+        "owner": "p-lead"
+      }
+    ]
+  }
 }
