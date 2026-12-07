@@ -117,3 +117,16 @@ test("escalation routes to the finance lead, and an observer cannot decide or op
   });
   assert.equal(final.outcome, "done");
 });
+
+// Decision 101: the demo desk is the first desk plus one overdue and one at-risk card, nothing else changed.
+test("the demo desk is the first desk with an overdue and an at-risk card added", async () => {
+  const { default: demo } = await import("../../desks/risqpost/fixtures/demo.json", { with: { type: "json" } });
+  const added = demo.cards.filter(card => !risqpost.cards.some(({ id }) => id === card.id));
+  assert.deepEqual(added.map(({ id, due_in_minutes }) => [id, due_in_minutes]), [["c-105", -20], ["c-106", 20]]);
+  assert.deepEqual({ ...demo, cards: [], rooms: [] }, { ...risqpost, cards: [], rooms: [] });
+  assert.deepEqual(demo.cards.filter(card => risqpost.cards.some(({ id }) => id === card.id)), risqpost.cards);
+  const care = demo.rooms.find(({ id }) => id === "room-care");
+  assert.deepEqual(care?.cards.slice(-2), ["c-105", "c-106"]);
+  const standin = createStandin({ fixture: demo as Fixture, actors: {}, token: "demo-credential" });
+  assert.ok(standin);
+});

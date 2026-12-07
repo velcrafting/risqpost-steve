@@ -1,0 +1,636 @@
+{
+  "desk": {
+    "id": "risqpost",
+    "label": "risqpost: brand replies",
+    "group_word": "account"
+  },
+  "space_word": "brand",
+  "spaces": [
+    {
+      "id": "s-cedarline",
+      "label": "Cedarline",
+      "detail": "Outdoor gear. Customer care, voice and social."
+    },
+    {
+      "id": "s-harbor",
+      "label": "Harbor & Pine",
+      "detail": "Home goods. Social replies on the second account."
+    }
+  ],
+  "rooms": [
+    {
+      "id": "room-care",
+      "name": "steve-customer-care",
+      "purpose": "Customer care: orders, questions and complaints. Steve brings the cards; you decide in your DM.",
+      "kind": "topic",
+      "space": "s-cedarline",
+      "people": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "cards": [
+        "c-101",
+        "c-104",
+        "c-105",
+        "c-106"
+      ]
+    },
+    {
+      "id": "room-voice",
+      "name": "steve-voice-and-social",
+      "purpose": "Brand narrative, voice and social replies, including defensive communications.",
+      "kind": "topic",
+      "space": "s-cedarline",
+      "people": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "cards": [
+        "c-102",
+        "c-103",
+        "c-301"
+      ]
+    },
+    {
+      "id": "room-escalations",
+      "name": "steve-escalations",
+      "purpose": "High priority: every urgent or escalated card, as it happens.",
+      "kind": "escalations",
+      "people": [
+        "p-lead",
+        "p-approver",
+        "p-legal"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ]
+    },
+    {
+      "id": "room-report",
+      "name": "steve-report",
+      "purpose": "The desk's numbers: waiting, urgent, on hold and done.",
+      "kind": "report",
+      "people": [
+        "p-lead",
+        "p-owner"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ]
+    }
+  ],
+  "warrooms": [
+    {
+      "id": "wr-cedarline",
+      "group": "g-brand",
+      "slug": "cedarline",
+      "responders": [
+        "p-reviewer",
+        "p-approver",
+        "p-legal"
+      ],
+      "execs": [
+        "p-owner"
+      ],
+      "managers": [
+        "p-lead",
+        "p-owner"
+      ],
+      "spike": {
+        "label": "Mentions of Cedarline",
+        "metric": "mentions",
+        "window_minutes": 30,
+        "baseline": 180,
+        "current": 1120,
+        "series": [
+          170,
+          190,
+          175,
+          210,
+          260,
+          540,
+          1120
+        ],
+        "samples": [
+          {
+            "author": "A member of the public",
+            "text": "Cedarline emails everywhere today. Did they get hacked?"
+          },
+          {
+            "author": "A local reporter",
+            "text": "Asking Cedarline for comment on the leak claims going round."
+          },
+          {
+            "author": "A long-time customer",
+            "text": "Waiting to hear from Cedarline before I change my password."
+          }
+        ],
+        "card": {
+          "title": "Mentions of a leak are spiking",
+          "priority": "urgent",
+          "due_in_minutes": 20,
+          "item": {
+            "text": "Mentions of Cedarline are up sharply in 30 minutes, most about the leak claim.",
+            "author": "Listening",
+            "link": null
+          },
+          "why": "Listening flagged a spike tied to the leak claim. One clear holding statement beats many replies.",
+          "choices": [
+            {
+              "id": "a",
+              "label": "Holding statement",
+              "text": "We know people are worried about their emails. We are looking into it now and will share what we find within the hour."
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "execs": [
+    "p-owner"
+  ],
+  "drafts": {
+    "group": "g-brand",
+    "title": "A drafted reply to a chat thread",
+    "why": "Someone drafted this reply in a room. It goes out in that thread only after a decision.",
+    "due_in_minutes": 60
+  },
+  "people": [
+    {
+      "id": "p-reviewer",
+      "display_name": "Mara Quill",
+      "role": "reviewer"
+    },
+    {
+      "id": "p-approver",
+      "display_name": "Ilya Brandt",
+      "role": "approver"
+    },
+    {
+      "id": "p-lead",
+      "display_name": "Dana Okafor",
+      "role": "lead"
+    },
+    {
+      "id": "p-legal",
+      "display_name": "Priya Nair",
+      "role": "legal"
+    },
+    {
+      "id": "p-owner",
+      "display_name": "Sam Reyes",
+      "role": "account owner"
+    }
+  ],
+  "checks": [
+    {
+      "id": "length",
+      "kind": "max_length",
+      "limit": 280,
+      "message": "The reply is longer than 280 characters."
+    },
+    {
+      "id": "no-promise",
+      "kind": "banned_phrase",
+      "phrases": [
+        "guarantee",
+        "we promise",
+        "refund is on its way"
+      ],
+      "message": "The reply makes a promise the brand's rules don't allow."
+    },
+    {
+      "id": "no-dm-ask",
+      "kind": "banned_phrase",
+      "phrases": [
+        "send us your password",
+        "share your seed phrase"
+      ],
+      "message": "The reply asks for something the brand never asks for."
+    }
+  ],
+  "groups": [
+    {
+      "id": "g-personal",
+      "label": "Personal account",
+      "visible_to": [
+        "p-owner"
+      ],
+      "deciders": [
+        "p-owner"
+      ],
+      "approvers": [
+        "p-owner"
+      ],
+      "second_approval": false,
+      "checks": [
+        "length"
+      ],
+      "skip_reasons": [],
+      "decline_reasons": [],
+      "hold_note_required": false,
+      "escalation_reasons": []
+    },
+    {
+      "id": "g-brand",
+      "label": "Brand account",
+      "visible_to": "all",
+      "deciders": [
+        "p-reviewer",
+        "p-approver",
+        "p-lead"
+      ],
+      "approvers": [
+        "p-approver",
+        "p-lead"
+      ],
+      "second_approval": true,
+      "checks": [
+        "length",
+        "no-promise",
+        "no-dm-ask"
+      ],
+      "skip_reasons": [
+        {
+          "id": "s-handled",
+          "label": "Already handled elsewhere"
+        },
+        {
+          "id": "s-no-answer",
+          "label": "Needs no answer"
+        }
+      ],
+      "decline_reasons": [
+        {
+          "id": "d-tone",
+          "label": "The tone is wrong"
+        },
+        {
+          "id": "d-facts",
+          "label": "The facts need checking"
+        }
+      ],
+      "hold_note_required": true,
+      "escalation_reasons": [
+        {
+          "id": "r-legal",
+          "label": "Needs a legal view",
+          "to": "p-legal"
+        },
+        {
+          "id": "r-lead",
+          "label": "Needs the team lead",
+          "to": "p-lead"
+        }
+      ]
+    },
+    {
+      "id": "g-second",
+      "label": "Second account",
+      "visible_to": [
+        "p-owner"
+      ],
+      "deciders": [
+        "p-owner"
+      ],
+      "approvers": [
+        "p-owner"
+      ],
+      "second_approval": false,
+      "checks": [
+        "length"
+      ],
+      "skip_reasons": [],
+      "decline_reasons": [],
+      "hold_note_required": false,
+      "escalation_reasons": []
+    }
+  ],
+  "cards": [
+    {
+      "id": "c-101",
+      "group": "g-brand",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Customer care"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": 40,
+      "arrived_minutes_ago": 20,
+      "title": "A customer asks when the delayed order ships",
+      "item": {
+        "text": "Ordered three weeks ago and still nothing. Does anyone at Cedarline read these?",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "A direct complaint with a question. The reply target for the brand account is one hour.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Apologise and ask for the order number",
+          "text": "Sorry for the wait. Please send us your order number by direct message and we will check today."
+        },
+        {
+          "id": "b",
+          "label": "Point to the delivery page",
+          "text": "Sorry for the delay. Current delivery times are on our help page, and we are happy to check your order."
+        }
+      ]
+    },
+    {
+      "id": "c-102",
+      "group": "g-brand",
+      "crisis": true,
+      "details": [
+        {
+          "name": "Route",
+          "value": "Trust and safety"
+        },
+        {
+          "name": "Status",
+          "value": "Legal may be needed"
+        }
+      ],
+      "waiting_on": "p-reviewer",
+      "priority": "urgent",
+      "due_in_minutes": 15,
+      "arrived_minutes_ago": 5,
+      "title": "A post claims Cedarline leaked customer emails",
+      "item": {
+        "text": "Heard Cedarline leaked a load of customer emails last night. Anyone else get spam?",
+        "author": "A member of the public",
+        "link": null
+      },
+      "why": "A claim about a data leak. The brand's rules send this to Legal before any reply.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Holding reply",
+          "text": "Thanks for raising this. We are looking into it and will share what we find."
+        }
+      ]
+    },
+    {
+      "id": "c-103",
+      "group": "g-brand",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Community"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": 180,
+      "arrived_minutes_ago": 90,
+      "title": "A thank-you from a long-time customer",
+      "item": {
+        "text": "Five years with Cedarline and the support team is still the best.",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "Praise from a long-time customer. A short thank-you is usual.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Thank them",
+          "text": "Thank you for five years. We will pass this on to the team."
+        }
+      ]
+    },
+    {
+      "id": "c-104",
+      "group": "g-brand",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Complaints"
+        },
+        {
+          "name": "Status",
+          "value": "On hold"
+        }
+      ],
+      "waiting_on": "p-lead",
+      "priority": "normal",
+      "due_in_minutes": 300,
+      "arrived_minutes_ago": 30,
+      "title": "A complaint that names a pending dispute",
+      "held_reason": "Legal hold: wait for the legal team before anyone answers.",
+      "item": {
+        "text": "I have filed a dispute about my last bill and I want an answer here.",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "The customer names a dispute that is still open.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Acknowledge",
+          "text": "Thank you. We have your message and will reply once we can."
+        }
+      ]
+    },
+    {
+      "id": "c-105",
+      "group": "g-brand",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Customer care"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": -20,
+      "arrived_minutes_ago": 95,
+      "title": "A customer's tent pole snapped on day one",
+      "item": {
+        "text": "First night out and the pole snapped. Is this covered or not?",
+        "author": "A customer",
+        "link": null
+      },
+      "why": "A warranty question that has waited past its reply time.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Warranty reply",
+          "text": "Sorry about the pole. That's covered. Send us your order number in a DM and we'll ship a replacement."
+        }
+      ]
+    },
+    {
+      "id": "c-106",
+      "group": "g-brand",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Voice and social"
+        },
+        {
+          "name": "Status",
+          "value": "Choices ready"
+        }
+      ],
+      "waiting_on": "p-reviewer",
+      "priority": "normal",
+      "due_in_minutes": 20,
+      "arrived_minutes_ago": 40,
+      "title": "A trail runner asks if the new shoe runs small",
+      "item": {
+        "text": "Thinking of grabbing the Ridgeline 2. Do they run small like the last ones?",
+        "author": "A follower",
+        "link": null
+      },
+      "why": "A product question with a reply window closing soon.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Sizing reply",
+          "text": "Good question! The Ridgeline 2 fits true to size. Most people who sized up last time went back to their usual size."
+        }
+      ]
+    },
+    {
+      "id": "c-201",
+      "group": "g-personal",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Events"
+        },
+        {
+          "name": "Status",
+          "value": "Awaiting review"
+        }
+      ],
+      "waiting_on": "p-owner",
+      "priority": "normal",
+      "due_in_minutes": 240,
+      "arrived_minutes_ago": 60,
+      "title": "A question about your talk next week",
+      "item": {
+        "text": "Will the slides from your talk be shared afterwards?",
+        "author": "A follower",
+        "link": null
+      },
+      "why": "A direct question on your personal account.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Yes, after the talk",
+          "text": "Yes, I will share them here the day after."
+        }
+      ]
+    },
+    {
+      "id": "c-301",
+      "group": "g-second",
+      "details": [
+        {
+          "name": "Route",
+          "value": "Social"
+        },
+        {
+          "name": "Status",
+          "value": "Second approval"
+        }
+      ],
+      "waiting_on": "p-owner",
+      "priority": "normal",
+      "due_in_minutes": 300,
+      "arrived_minutes_ago": 30,
+      "title": "A reply to yesterday's thread",
+      "item": {
+        "text": "Good thread. What would you change if you started again?",
+        "author": "A follower",
+        "link": null
+      },
+      "why": "A question on your second account. Only you see this account.",
+      "choices": [
+        {
+          "id": "a",
+          "label": "Short answer",
+          "text": "Start smaller, and ship the first version sooner."
+        }
+      ]
+    }
+  ],
+  "schedule": {
+    "title": "Content calendar",
+    "items": [
+      {
+        "id": "sch-trail",
+        "space": "s-cedarline",
+        "title": "Trail season kickoff: carousel of five routes",
+        "where": "Instagram",
+        "in_minutes": 180,
+        "status": "waiting",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-care",
+        "space": "s-cedarline",
+        "title": "How to wash a down jacket, a short video",
+        "where": "TikTok",
+        "in_minutes": 1500,
+        "status": "approved",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-hiring",
+        "space": "s-cedarline",
+        "title": "We're hiring: store lead in the north",
+        "where": "LinkedIn",
+        "in_minutes": 2940,
+        "status": "waiting",
+        "owner": "p-lead"
+      },
+      {
+        "id": "sch-linen",
+        "space": "s-harbor",
+        "title": "Linen week: three ways to make a bed",
+        "where": "Instagram",
+        "in_minutes": 300,
+        "status": "waiting",
+        "owner": "p-reviewer"
+      },
+      {
+        "id": "sch-letter",
+        "space": "s-harbor",
+        "title": "Winter letter to subscribers",
+        "where": "Newsletter",
+        "in_minutes": 4380,
+        "status": "approved",
+        "owner": "p-lead"
+      }
+    ]
+  }
+}

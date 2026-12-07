@@ -46,3 +46,19 @@ using HTTP, `await listen(port)` returns the base URL and
 ```sh
 node --test tests/standin/
 ```
+
+## Filming the demo
+
+`desks/risqpost/fixtures/demo.json` is the first desk plus an overdue card
+(c-105) and an at-risk card (c-106), so the command center shows a 🔴, a 🟠
+and 🟢 rows at once. Set `STANDIN_FIXTURE=desks/risqpost/fixtures/demo.json`
+to serve it, locally or on the hosted desk.
+
+Due times count from when the desk starts. To start over right before a take,
+with every card waiting again and due times counted from now:
+
+```sh
+DESK_URL=... DESK_TOKEN=... node standin/reset.mjs
+```
+
+Role switches made with `standin/as.mjs` survive a reset.

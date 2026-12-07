@@ -7,7 +7,7 @@ import { test, type TestContext } from "node:test";
 import { botRequest } from "../../agent/lib/card-follow.ts";
 import { memoryTrailStore, setTrailStore } from "../../agent/lib/card-trail.ts";
 import type { Card } from "../../agent/lib/desk-types.ts";
-import { drawCommandCenter, INBOX_ZERO, refreshCommandCenters, roomStatus } from "../../agent/lib/command-center.ts";
+import { drawCommandCenter, dueDot, INBOX_ZERO, refreshCommandCenters, roomStatus } from "../../agent/lib/command-center.ts";
 import { redrawRoomsSoon, ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
 import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
 import fixture from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
@@ -58,7 +58,7 @@ test("setting rooms up gives each room a command center with status, waiting car
   const care = canvasOf("steve-customer-care");
   // Two normal cards, none overdue: calm. The owner is mentioned by Slack id, from the desk's waiting_on.
   assert.match(care, /🟢 Calm\.\*\* 2 waiting · 0 urgent/);
-  assert.match(care, /\| A customer asks when the delayed order ships \| !\[\]\(@UREVIEW\) \| \d\d:\d\d UTC \(in 40m\) \| \[Open\]\(https:\/\/slack\.invalid\/archives\/G\d+\/p\d+\) \|/);
+  assert.match(care, /\| A customer asks when the delayed order ships \| !\[\]\(@UREVIEW\) \| 🟢 \d\d:\d\d UTC \(in 40m\) \| \[Open\]\(https:\/\/slack\.invalid\/archives\/G\d+\/p\d+\) \|/);
   assert.match(care, /⏸️/, "the held card shows it is on hold");
   assert.match(care, /## Today's escalations\n\nNo escalations today\./);
 
@@ -149,6 +149,16 @@ test("a due time on another day says the day, in the summary and the table", () 
   const markdown = drawCommandCenter({ name: "steve-room", purpose: "", kind: "topic" },
     { rows, feed: [], titles: new Map(), finished: new Set() } as never, "TTEST", at);
   assert.match(markdown, /next due 30 Nov 03:28 UTC \(58h 34m overdue\)/);
-  assert.match(markdown, /\| Old \| — \| 30 Nov 03:28 UTC \(58h 34m overdue\) \|/);
-  assert.match(markdown, /\| Later today \| — \| 18:00 UTC \(in 3h 58m\) \|/, "today's time stays short");
+  assert.match(markdown, /\| Old \| — \| 🔴 30 Nov 03:28 UTC \(58h 34m overdue\) \|/);
+  assert.match(markdown, /\| Later today \| — \| 🟢 18:00 UTC \(in 3h 58m\) \|/, "today's time stays short");
+});
+
+// Decision 101: each waiting row's due time carries a dot a viewer reads at a glance.
+test("a due time's dot: red when overdue, orange within half an hour, green otherwise", () => {
+  const at = new Date(now);
+  const due = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
+  assert.equal(dueDot(due(-1), at), "🔴");
+  assert.equal(dueDot(due(10), at), "🟠");
+  assert.equal(dueDot(due(30), at), "🟠");
+  assert.equal(dueDot(due(31), at), "🟢");
 });

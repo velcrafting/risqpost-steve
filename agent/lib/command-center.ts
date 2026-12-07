@@ -27,6 +27,15 @@ export type Status = "calm" | "busy" | "hot";
 export const STATUS_LABELS: Record<Status, string> = { calm: "🟢 Calm", busy: "🟠 Busy", hot: "🔴 Hot" };
 
 /** Hot: anything urgent or overdue. Busy: three or more waiting. Otherwise calm. */
+/** Minutes before its due time when a waiting card reads as at risk. */
+export const AT_RISK_MINUTES = 30;
+
+/** Decision 101: a due time's dot. 🔴 overdue, 🟠 due within AT_RISK_MINUTES, 🟢 on track. */
+export function dueDot(dueAt: string, now: Date): string {
+  const minutes = (Date.parse(dueAt) - now.getTime()) / 60_000;
+  return minutes < 0 ? "🔴" : minutes <= AT_RISK_MINUTES ? "🟠" : "🟢";
+}
+
 export function roomStatus(cards: Pick<Card, "priority" | "due_at">[], now: Date): Status {
   if (cards.some(card => card.priority === "urgent" || (card.due_at && Date.parse(card.due_at) < now.getTime()))) return "hot";
   return cards.length >= 3 ? "busy" : "calm";
@@ -149,7 +158,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
           continue;
         }
         const title = `${row.card.priority === "urgent" ? "🔴 " : ""}${row.card.held_reason ? "⏸️ " : ""}${escapeCanvas(row.card.title) || "Decision"}`;
-        const due = row.card.due_at ? `${dayClock(row.card.due_at, now)} (${relative(row.card.due_at, now)})` : "—";
+        const due = row.card.due_at ? `${dueDot(row.card.due_at, now)} ${dayClock(row.card.due_at, now)} (${relative(row.card.due_at, now)})` : "—";
         lines.push(`| ${cell(title)} | ${canvasPerson(row.card.waiting_on, teamId)} | ${cell(due)} | ${open} |`);
       }
       lines.push("");

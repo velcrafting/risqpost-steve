@@ -8,7 +8,7 @@ import fixtureJson from "../../desks/risqpost/fixtures/desk.json" with { type: "
 import type { Card, Receipt } from "../../agent/lib/desk-types.ts";
 import { hostedActors } from "../../agent/channels/desk.ts";
 import type { Fixture } from "../../standin/desk.ts";
-import { createStandin, ROLE_PATH } from "../../standin/server.ts";
+import { createStandin, RESET_PATH, ROLE_PATH } from "../../standin/server.ts";
 import { memoryStore, type LogStore } from "../../standin/store.ts";
 
 const fixture = fixtureJson as Fixture;
@@ -146,4 +146,25 @@ test("the hosted desk serves every contract operation", async () => {
     Object.keys(operations).filter(method => method !== "parameters").map(method => `${method.toUpperCase()} ${path}`))
     .filter(operation => !hosted.has(operation));
   assert.deepEqual(missing, []);
+});
+
+// Decision 101: a reset starts over from the fixture with due times counted from the reset, and keeps role switches.
+test("a reset starts the desk over: decisions are gone and due times count from now", async () => {
+  const store = memoryStore();
+  const clock = { now: start };
+  const first = instance(store, clock);
+  assert.equal((await first.call("POST", "/v1/cards/c-101/decisions", reviewer, decide("1", "before-reset").body, "before-reset")).status, 200);
+  await first.call("PUT", ROLE_PATH, null, { actor: visitor, person: "p-lead" });
+
+  clock.now = start + 2 * 86_400_000; // Two days later the fixture's due times have long passed.
+  const reset = await first.call("POST", RESET_PATH, null);
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.started_at, new Date(clock.now).toISOString());
+
+  const later = instance(store, clock);
+  const card = (await later.call("GET", "/v1/cards/c-101", reviewer)).body as Card;
+  assert.equal(card.state, "waiting");
+  assert.equal(card.version, "1");
+  assert.equal(card.due_at, new Date(clock.now + 40 * 60_000).toISOString());
+  assert.equal((await store.load())?.log.actors[visitor], "p-lead", "role switches survive a reset");
 });

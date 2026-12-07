@@ -40,6 +40,9 @@ export const ROLE_PATH = "/standin/actors";
 /** Decision 92: fire a made-up listening spike. A stand-in route, not part of the desk contract. */
 export const SPIKE_PATH = "/standin/spike";
 
+/** Decision 101: start the desk over from the fixture, due times counted from now. Role switches stay. A stand-in route, not part of the desk contract. */
+export const RESET_PATH = "/standin/reset";
+
 function problem(status: number, code: DeskError["problem"]["code"], message: string) {
   return Response.json({ code, message }, { status });
 }
@@ -212,6 +215,21 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         announce(fired.card_id, context);
         announceSpike(fired.warroom_id, context);
         return Response.json(fired, { status: 201 });
+      }
+      if (request.method === "POST" && path === RESET_PATH) {
+        const at = now();
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (store) await sync();
+          const fresh: DeskLog = { version: 1, started_at: at, actors: log?.actors ?? {}, writes: [] };
+          if (store) {
+            const saved = await store.save(fresh, tag);
+            if (saved === null) continue;
+            tag = saved;
+          }
+          replay(fresh);
+          return Response.json({ started_at: new Date(at).toISOString() });
+        }
+        return problem(503, "invalid_request", "The desk was busy. Try again.");
       }
       const map = actorMap();
       if (request.method === "GET" && path === "/v1/digests") {
