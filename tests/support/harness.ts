@@ -19,10 +19,12 @@ export async function startSteve(t: TestContext, {
   now = Date.parse("2026-12-02T14:02:00Z"),
   publicUrl = undefined as string | undefined,
   env = {} as Record<string, string>,
+  /** Decision 91: minutes from a decision to the stand-in's made-up results. */
+  resultsAfterMinutes = undefined as number | undefined,
   reply = (method: string, body: SlackMessageCall): Record<string, unknown> =>
     method === "conversations.open" ? { ok: true, channel: { id: "D" + body.users } } : { ok: true, ts: "1796220200.000001" },
 } = {}) {
-  const standin = createStandin({ fixture: fixture as Fixture, actors, token: deskCredential, now: () => now, publicUrl });
+  const standin = createStandin({ fixture: fixture as Fixture, actors, token: deskCredential, now: () => now, publicUrl, resultsAfterMinutes });
   const originalEnv = process.env;
   t.after(() => { process.env = originalEnv; });
   process.env = {

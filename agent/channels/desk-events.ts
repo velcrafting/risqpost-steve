@@ -19,6 +19,7 @@ import { botRequest, followChange } from "../lib/card-follow.ts";
 import { syncRooms } from "../lib/rooms.ts";
 import { syncWarRooms } from "../lib/warroom.ts";
 import { verifyEvent } from "../lib/desk-events.ts";
+import { deliverResults } from "../lib/results.ts";
 import type { Card } from "../lib/desk-types.ts";
 
 export const EVENTS_ROUTE = "/eve/v1/desk-events";
@@ -82,6 +83,12 @@ export default defineChannel({
       const body = await request.text();
       const event = verifyEvent(request.headers, body, process.env.DESK_EVENTS_SECRET);
       if (!event) return new Response("Invalid signature", { status: 401 });
+      // Decision 91: results are in. Steve tells the people who decided and followed the card.
+      if (event.type === "card.results") {
+        console.info("Desk event", { cardId: event.card_id, type: event.type });
+        waitUntil(deliverResults(event.card_id));
+        return Response.json({ delivered: true }, { status: 202 });
+      }
       let delivered = false;
       try {
         delivered = await experimental.subscriptions.emit(CARD_CHANGED, { card_id: event.card_id }, {

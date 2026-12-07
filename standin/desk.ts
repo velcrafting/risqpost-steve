@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type {
   AllowedAction, Card, CardState, CardSummary, ChatPlace, CheckResult, Digest, Person, Problem, Receipt, Room, WarRoom, JoinAnswer,
-  SpaceList,
+  SpaceList, CardResult,
 } from "../agent/lib/desk-types.ts";
 
 type FixturePerson = Person & { role: string };
@@ -158,12 +158,17 @@ export type DeskOptions = {
   newId?: () => string;
   /** Decision 85: the chat actors a person is known by, so a person can be mentioned. */
   actorsOf?: (personId: string) => string[];
+  /** Decision 91: how long after a decision the made-up results are in. */
+  resultsAfterMinutes?: number;
 };
+
+/** Decision 91: the stand-in's default wait before a decided card has results. */
+export const RESULTS_MINUTES = 2;
 
 /** The stand-in's card page path. Only the desk knows this format; Steve asks `resolveLink`. */
 export const CARD_PAGE_PATH = "/desk/cards/";
 
-export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl, newId = randomUUID, actorsOf }: DeskOptions = {}) {
+export function createDesk(fixture: Fixture, now: () => number = Date.now, { publicUrl, newId = randomUUID, actorsOf, resultsAfterMinutes = RESULTS_MINUTES }: DeskOptions = {}) {
   const view = (person: Person) => personView(person, actorsOf?.(person.id));
   const base = publicUrl ? new URL(publicUrl) : undefined;
   // Card pages sit under the public address's own path, so a hosted desk can live under a prefix.
@@ -724,6 +729,33 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     return getCard(person, id);
   }
 
+  /** Decision 91: when a card's final decision was made, if it has one. */
+  function decidedAt(card: DeskCard) {
+    if (card.state !== "done") return undefined;
+    const decided = card.receipts.findLast(receipt => receipt.action === "decide" && receipt.outcome === "done");
+    return decided ? Date.parse(decided.at) : undefined;
+  }
+
+  /**
+   * Decision 91: made-up results, the same every time for a card, once the
+   * decision has been out for a while. Nothing here is measured.
+   */
+  function getCardResults(person: FixturePerson, id: string): CardResult {
+    const card = visibleCard(person, id);
+    const decided = decidedAt(card);
+    const ready = decided === undefined ? undefined : decided + resultsAfterMinutes * 60_000;
+    if (ready === undefined || now() < ready) throw new DeskError(404, { code: "not_found", message: "No results for this card yet." });
+    const seed = [...id].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) % 100_003, 7);
+    const reach = 1_200 + (seed % 9_000);
+    const engagement = Math.round(reach * (0.02 + (seed % 60) / 1_000));
+    const sentiment = card.crisis ? "mixed" : (["positive", "positive", "mixed"] as const)[seed % 3];
+    return {
+      card_id: id, at: new Date(ready).toISOString(), reach, engagement, sentiment,
+      summary: `Seen by ${reach.toLocaleString("en-US")} people; ${engagement.toLocaleString("en-US")} engaged. Mostly ${sentiment}.`,
+      link: cardLink(id) ?? null,
+    };
+  }
+
   function getCard(person: FixturePerson, id: string): Card {
     const card = visibleCard(person, id);
     const at = now();
@@ -774,6 +806,13 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
     listExecs: (actors: ActorMap) => roomActors(fixture.execs ?? [], actors),
     listWaiting,
     getCard,
+    getCardResults,
+    /** Decision 91: when the made-up results for a card are in, if it was just decided. */
+    resultsDueAt(id: string) {
+      const card = cards.get(id);
+      const decided = card ? decidedAt(card) : undefined;
+      return decided === undefined ? undefined : decided + resultsAfterMinutes * 60_000;
+    },
     claim,
     release,
     /** Decision 76: a card's current version, for the change event. Undefined for an unknown card. */

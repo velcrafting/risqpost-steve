@@ -6,7 +6,7 @@
  */
 import { ACTOR_HEADER } from "./actor.ts";
 import { deskToken, deskUrl } from "./config.ts";
-import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer, SpaceList } from "./desk-types.ts";
+import type { Card, CardSummary, CheckResult, Digest, Problem, Receipt, Room, WarRoom, JoinAnswer, SpaceList, CardResult } from "./desk-types.ts";
 
 /** A refusal or failure the desk reported. `problem.message` is safe to show the person. */
 export class DeskProblem extends Error {
@@ -128,6 +128,9 @@ export const desk = {
   /** Decision 75: stop working on a card. */
   releaseCard: (actor: string, cardId: string, { version, idempotencyKey }: { version?: string; idempotencyKey?: string } = {}) =>
     call<Card>({ method: "POST", path: `${card(cardId)}/release`, actor, idempotencyKey, ...(version && { body: { version } }) }),
+
+  /** Optional (decision 91): how a decided card landed. 404 until there are results. */
+  getCardResults: (actor: string, cardId: string) => call<CardResult>({ method: "GET", path: `${card(cardId)}/results`, actor }),
 
   listActivity: (actor: string, cardId: string) =>
     call<{ receipts: Receipt[] }>({ method: "GET", path: `${card(cardId)}/activity`, actor }),

@@ -115,7 +115,7 @@ test("a card that leaves someone's sight is said once and dropped; old entries e
   await follow("c-201", { actor: reviewer, userId: "UREVIEW", channel: "DTEST", threadTs: cardTs, since: "2026-12-02T00:00:00Z" });
   assert.deepEqual(await followChange("c-201", request), ["gone", "gone"]);
   assert.match(text(sent[0].body), /no longer available to you/);
-  assert.deepEqual(await readTrail("c-201"), { places: [], followers: [] });
+  assert.deepEqual(await readTrail("c-201"), { places: [], followers: [], results: [] });
 
   const now = Date.now();
   await addPlace("c-101", { channel: "DTEST", ts: cardTs, actor: reviewer }, now);

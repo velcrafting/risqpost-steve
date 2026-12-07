@@ -210,6 +210,23 @@ export type SpaceList = {
   "spaces": Array<Space>;
 };
 
+export type CardResult = {
+  "card_id": string;
+  "at": string;
+  "reach": number;
+  "engagement": number;
+  "sentiment": "positive" | "mixed" | "negative";
+  "summary"?: string | null;
+  "link"?: string | null;
+};
+
+export type CardResultsReady = {
+  "id": string;
+  "type": "card.results";
+  "card_id": string;
+  "at": string;
+};
+
 export type ProblemCode = Problem["code"];
 export type Priority = CardSummary["priority"];
 export type CardState = Card["state"];

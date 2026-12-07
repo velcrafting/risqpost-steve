@@ -10,7 +10,10 @@
  * minutes old.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { CardChanged } from "./desk-types.ts";
+import type { CardChanged, CardResultsReady } from "./desk-types.ts";
+
+/** Every event the desk may send (decisions 76 and 91). */
+export type DeskEvent = CardChanged | CardResultsReady;
 
 export const SIGNATURE_HEADER = "X-Desk-Signature";
 export const TIMESTAMP_HEADER = "X-Desk-Timestamp";
@@ -20,7 +23,7 @@ const sign = (secret: string, timestamp: string, body: string) =>
   "v1=" + createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
 
 /** Headers and body for one event, as the desk sends it. */
-export function signedEvent(event: CardChanged, secret: string, now = Date.now()) {
+export function signedEvent(event: DeskEvent, secret: string, now = Date.now()) {
   const body = JSON.stringify(event);
   const timestamp = String(Math.floor(now / 1000));
   return {
@@ -34,7 +37,7 @@ export function signedEvent(event: CardChanged, secret: string, now = Date.now()
 }
 
 /** The event, if the signature matches and is fresh; otherwise null. */
-export function verifyEvent(headers: Headers, body: string, secret: string | undefined, now = Date.now()): CardChanged | null {
+export function verifyEvent(headers: Headers, body: string, secret: string | undefined, now = Date.now()): DeskEvent | null {
   const timestamp = headers.get(TIMESTAMP_HEADER) ?? "";
   const signature = headers.get(SIGNATURE_HEADER) ?? "";
   if (!secret || !/^\d+$/.test(timestamp) || Math.abs(now / 1000 - Number(timestamp)) > MAX_SKEW_SECONDS) return null;
@@ -42,10 +45,12 @@ export function verifyEvent(headers: Headers, body: string, secret: string | und
   const b = Buffer.from(sign(secret, timestamp, body));
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
-    const event = JSON.parse(body) as Partial<CardChanged> | null;
-    if (event?.type !== "card.changed" || typeof event.id !== "string" || !event.id ||
-        typeof event.card_id !== "string" || !event.card_id || typeof event.version !== "string" ||
+    const event = JSON.parse(body) as Partial<CardChanged> & Partial<Omit<CardResultsReady, "type">> | null;
+    if (typeof event?.id !== "string" || !event.id || typeof event.card_id !== "string" || !event.card_id ||
         typeof event.at !== "string") return null;
+    // Decision 91: results are in for a card. Nothing from the card or its results.
+    if ((event.type as string) === "card.results") return { id: event.id, type: "card.results", card_id: event.card_id, at: event.at };
+    if (event.type !== "card.changed" || typeof event.version !== "string") return null;
     return { id: event.id, type: event.type, card_id: event.card_id, version: event.version, at: event.at };
   } catch {
     return null;

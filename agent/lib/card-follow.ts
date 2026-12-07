@@ -5,7 +5,7 @@
  */
 import { callSlackApi, type SlackHandle } from "eve/channels/slack";
 import { drawCard, drawRefusal, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
-import { caughtUp, readTrail, removePlace, unfollow, type Follower, type Place } from "./card-trail.ts";
+import { caughtUp, readTrail, removePlace, unfollow, watchResults, type Follower, type Place } from "./card-trail.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Card, Receipt } from "./desk-types.ts";
 import { isRoomPlace, redrawRoomPlace } from "./rooms.ts";
@@ -81,7 +81,13 @@ async function tell(cardId: string, follower: Follower, request: Request) {
     const latest = news.map(receipt => receipt.at).sort().at(-1)!;
     await caughtUp(cardId, follower.actor, latest, { seen: news.filter(receipt => receipt.at === latest).map(receipt => receipt.id) });
   }
-  if (settled(card)) await unfollow(cardId, follower.actor);
+  if (settled(card)) {
+    // Decision 91: a follower of a card that was decided hears how it landed, in the same thread.
+    if (receipts.some(receipt => receipt.action === "decide" && receipt.outcome === "done")) {
+      await watchResults(cardId, { actor: follower.actor, userId: follower.userId, channel: follower.channel, threadTs: follower.threadTs });
+    }
+    await unfollow(cardId, follower.actor);
+  }
   return news.length ? "told" : "quiet";
 }
 

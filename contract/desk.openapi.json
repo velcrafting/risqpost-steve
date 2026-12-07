@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -1523,6 +1523,75 @@
           }
         }
       }
+    },
+    "/v1/cards/{cardId}/results": {
+      "get": {
+        "operationId": "getCardResults",
+        "summary": "How a decided card landed",
+        "description": "Decision 91. Optional. Once the answer a person approved has been out for a while, the desk may report how it landed: reach, engagement, sentiment and a link. Steve shows it to the people who decided and followed the card, and in the brief and the command center. 404 until there are results, for a card the person can't see, and from a desk that reports none.",
+        "parameters": [
+          {
+            "name": "cardId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Desk-Actor",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]+:[A-Za-z0-9]+:[A-Za-z0-9]+$"
+            },
+            "description": "The person this request is for, as the chat platform identifies them: `slack:<team id>:<user id>`. The desk maps it to a person and applies that person's role and visibility."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The service credential is missing or wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`unknown_actor`: the desk does not know this person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: no results yet, or no such card for this person.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -1558,6 +1627,52 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CardChanged"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted."
+          },
+          "401": {
+            "description": "The signature is missing, wrong or too old."
+          }
+        }
+      }
+    },
+    "cardResults": {
+      "post": {
+        "operationId": "cardResults",
+        "summary": "A card's results are in",
+        "description": "Decision 91. Optional. Sent to Steve's events address when the desk has results for a decided card, signed like `cardChanged`. It carries nothing from the card or its results: Steve asks `getCardResults` as each person.",
+        "parameters": [
+          {
+            "name": "X-Desk-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "description": "Unix seconds when the desk signed the event."
+          },
+          {
+            "name": "X-Desk-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^v1=[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardResultsReady"
               }
             }
           }
@@ -2622,6 +2737,94 @@
             "items": {
               "$ref": "#/components/schemas/Space"
             }
+          }
+        }
+      },
+      "CardResult": {
+        "type": "object",
+        "required": [
+          "card_id",
+          "at",
+          "reach",
+          "engagement",
+          "sentiment"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 91: how an approved answer landed, in the desk's own numbers.",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the desk measured it."
+          },
+          "reach": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many people saw it."
+          },
+          "engagement": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many people acted on it: replies, shares, reactions."
+          },
+          "sentiment": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "mixed",
+              "negative"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One line in the desk's words."
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri",
+            "description": "Where the desk shows the full results."
+          }
+        }
+      },
+      "CardResultsReady": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "card_id",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "Decision 91: the desk has results for a card. Nothing from the card or the results.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique per event; a redelivery repeats it."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "card.results"
+            ]
+          },
+          "card_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

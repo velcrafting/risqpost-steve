@@ -15,7 +15,7 @@ import { defineChannel } from "eve/channels";
 import type { RouteDefinition } from "eve/channels";
 import firstDesk from "../../desks/risqpost/fixtures/desk.json" with { type: "json" };
 import secondDesk from "../../desks/invoices/fixtures/desk.json" with { type: "json" };
-import { createStandin, ROLE_PATH, standinEvents } from "../../standin/server.ts";
+import { createStandin, resultsMinutes, ROLE_PATH, standinEvents } from "../../standin/server.ts";
 import { blobStore } from "../../standin/store.ts";
 import type { ActorMap, Fixture } from "../../standin/desk.ts";
 
@@ -52,6 +52,7 @@ function hosted() {
       store: process.env.VERCEL ? blobStore() : undefined,
       // Decision 76: the hosted desk sends its change events to Steve's own events route.
       events: standinEvents(),
+      resultsAfterMinutes: resultsMinutes(),
     });
   }
   return standin;
@@ -91,6 +92,7 @@ export default defineChannel({
     api("/v1/links"),
     api("/v1/cards/:id"),
     api("/v1/cards/:id/activity"),
+    api("/v1/cards/:id/results"),
     write("/v1/cards/:id/checks"),
     write("/v1/cards/:id/decisions"),
     write("/v1/cards/:id/actions"),

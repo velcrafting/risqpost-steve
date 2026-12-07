@@ -6,6 +6,8 @@
  *   was drawn, so a change at the desk redraws them where they are.
  * - **Followers:** people who asked to hear when the card moves (Watch), or who
  *   passed it on (a second approval, an escalation), and the thread to tell them in.
+ * - **Results watchers (decision 91):** once a card is decided, the people to tell
+ *   how it landed, and the thread to tell them in.
  *
  * Nothing from the card itself is kept: Steve reads it again from the desk as
  * each person, every time. Entries expire after a week.
@@ -40,7 +42,10 @@ export type Follower = {
   until: number;
 };
 
-export type Trail = { places: Place[]; followers: Follower[] };
+/** Decision 91: someone who decided or followed a finished card, waiting to hear how it landed. */
+export type ResultWatcher = { actor: string; userId: string; channel: string; threadTs: string; until: number };
+
+export type Trail = { places: Place[]; followers: Follower[]; results?: ResultWatcher[] };
 
 export interface TrailStore {
   load(cardId: string): Promise<{ trail: Trail; tag: string | null }>;
@@ -48,7 +53,7 @@ export interface TrailStore {
   save(cardId: string, trail: Trail, tag: string | null): Promise<boolean>;
 }
 
-const empty = (): Trail => ({ places: [], followers: [] });
+const empty = (): Trail => ({ places: [], followers: [], results: [] });
 
 export function memoryTrailStore(): TrailStore {
   const saved = new Map<string, { trail: Trail; tag: number }>();
@@ -75,7 +80,7 @@ export function blobTrailStore(prefix = "steve/trail/"): TrailStore {
       const found = await get(pathname(cardId), { access: "private", useCache: false, headers: { "accept-encoding": "identity" } });
       if (!found || !found.stream) return { trail: empty(), tag: null };
       const trail = JSON.parse(await new Response(found.stream).text()) as Trail;
-      return { trail: { places: trail.places ?? [], followers: trail.followers ?? [] }, tag: found.blob.etag.replace(/^W\//, "") };
+      return { trail: { places: trail.places ?? [], followers: trail.followers ?? [], results: trail.results ?? [] }, tag: found.blob.etag.replace(/^W\//, "") };
     },
     async save(cardId, trail, tag) {
       const { put } = await import("@vercel/blob");
@@ -114,6 +119,7 @@ export async function updateTrail(cardId: string, change: (trail: Trail) => void
       const { trail, tag } = await trailStore().load(cardId);
       trail.places = trail.places.filter(place => place.until > now);
       trail.followers = trail.followers.filter(follower => follower.until > now);
+      trail.results = (trail.results ?? []).filter(watcher => watcher.until > now);
       change(trail);
       if (await trailStore().save(cardId, trail, tag)) return trail;
     }
@@ -130,6 +136,7 @@ export async function readTrail(cardId: string, now = Date.now()): Promise<Trail
     return {
       places: trail.places.filter(place => place.until > now),
       followers: trail.followers.filter(follower => follower.until > now),
+      results: (trail.results ?? []).filter(watcher => watcher.until > now),
     };
   } catch {
     console.warn("Card trail", { cardId, outcome: "store_unavailable" });
@@ -178,5 +185,20 @@ export function caughtUp(cardId: string, actor: string, since: string, { personI
 export function unfollow(cardId: string, actor: string) {
   return updateTrail(cardId, trail => {
     trail.followers = trail.followers.filter(other => other.actor !== actor);
+  });
+}
+
+/** Decision 91: tell this person how the card landed, in this thread, once the desk has results. */
+export function watchResults(cardId: string, watcher: Omit<ResultWatcher, "until">, now = Date.now()) {
+  return updateTrail(cardId, trail => {
+    trail.results = (trail.results ?? []).filter(other => other.actor !== watcher.actor);
+    trail.results.push({ ...watcher, until: now + TRAIL_DAYS * DAY });
+  }, now);
+}
+
+/** Decision 91: they have been told. */
+export function resultsTold(cardId: string, actor: string) {
+  return updateTrail(cardId, trail => {
+    trail.results = (trail.results ?? []).filter(other => other.actor !== actor);
   });
 }

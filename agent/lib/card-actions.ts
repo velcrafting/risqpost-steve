@@ -9,7 +9,7 @@ import {
 } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
 import type { Receipt } from "./desk-types.ts";
-import { addPlace, caughtUp, follow, removePlace } from "./card-trail.ts";
+import { addPlace, caughtUp, follow, removePlace, watchResults } from "./card-trail.ts";
 import { openReasonForm } from "./reason-form.ts";
 import { isDirectMessage, showCard, sendPrivately, sendInThread, sendToDm, updateMessage } from "./slack-post.ts";
 import { withLinkStep } from "./link-step.ts";
@@ -445,6 +445,10 @@ export async function finishSettle(slack: SlackHandle, { actor, userId, cardId, 
       actor, userId, channel: slack.channelId, threadTs: messageTs, since: receipt.at, seen: [receipt.id], personId: receipt.actor.id,
     }))
     : (await caughtUp(cardId, actor, receipt.at, { personId: receipt.actor.id, seen: [receipt.id] }), false);
+  // Decision 91: a finished decision comes back with how it landed, in this thread.
+  if (receipt.action === "decide" && receipt.outcome === "done") {
+    await watchResults(cardId, { actor, userId, channel: slack.channelId, threadTs });
+  }
   const settled = drawSettled({ id: cardId, version: latest, title, state: "done" }, line, { undo: receipt, following });
   const refresh = await updateMessage(slack, messageTs, settled) ? "updated" : "failed";
   // shortcut: a replay can repeat the thread line, deduplicate when delivery gains an idempotency key.

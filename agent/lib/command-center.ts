@@ -14,7 +14,8 @@ import { actorFromSlack } from "./actor.ts";
 import { canvasPerson, clock, CANVAS_FOOTER, escapeCanvas, relative, withoutClock, writeChannelCanvas } from "./canvas.ts";
 import { readTrail } from "./card-trail.ts";
 import { desk } from "./desk-client.ts";
-import type { Card, Receipt, Room } from "./desk-types.ts";
+import type { Card, CardResult, Receipt, Room } from "./desk-types.ts";
+import { resultLine, resultsAs } from "./results.ts";
 import { cardAs, channelMembers, deskRooms, roomChannels, whoAmI, type Me } from "./room-slack.ts";
 
 type Request = SlackHandle["request"];
@@ -42,6 +43,8 @@ export type RoomPicture = {
   titles: Map<string, string>;
   /** Cards from the feed that are finished now. */
   finished: Set<string>;
+  /** Decision 91: how finished cards landed, where every person here may see the results. */
+  results?: Map<string, CardResult>;
 };
 
 /** Receipts every one of these people may see: the desk is asked as each of them. */
@@ -96,7 +99,20 @@ export async function pictureRoom(request: Request, room: Pick<Room, "card_ids">
       if (card.state === "done") finished.add(cardId);
     }
   }
-  return { rows, feed, titles, finished };
+  const results = new Map<string, CardResult>();
+  for (const cardId of finished) {
+    let shared: CardResult | null = null;
+    for (const actor of people) {
+      const result = await resultsAs(actor, cardId).catch(() => null);
+      if (!result) {
+        shared = null;
+        break;
+      }
+      shared ??= result;
+    }
+    if (shared) results.set(cardId, shared);
+  }
+  return { rows, feed, titles, finished, results };
 }
 
 const cell = (text: string) => text.replace(/\|/g, "\\|") || "—";
@@ -150,6 +166,14 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
       const title = escapeCanvas(picture.titles.get(receipt.card_id) ?? receipt.card_id);
       const to = receipt.next ? ` → ${canvasPerson(receipt.next, teamId)}` : "";
       lines.push(`- [${done}] **${title}**${to} · ${escapeCanvas(receipt.summary)}`);
+    }
+    lines.push("");
+  }
+
+  if (picture.results?.size) {
+    lines.push("## How it landed", "");
+    for (const [cardId, result] of picture.results) {
+      lines.push(`- **${escapeCanvas(picture.titles.get(cardId) ?? cardId)}** · ${escapeCanvas(resultLine(result))}`);
     }
     lines.push("");
   }

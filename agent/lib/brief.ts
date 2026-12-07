@@ -13,7 +13,8 @@ import type { SlackHandle } from "eve/channels/slack";
 import { canvasLink, clock, escapeCanvas, withoutClock } from "./canvas.ts";
 import { escapeSlack, type Drawn } from "./cards.ts";
 import { desk, DeskProblem } from "./desk-client.ts";
-import type { Card, CardSummary, Receipt } from "./desk-types.ts";
+import type { Card, CardResult, CardSummary, Receipt } from "./desk-types.ts";
+import { resultLine, resultsAs } from "./results.ts";
 import { deskRooms } from "./room-slack.ts";
 import { sendToDm } from "./slack-post.ts";
 
@@ -37,6 +38,8 @@ export type BriefFacts = {
   risks: { at: string; title: string; what: string }[];
   waiting: { title: string; due_at?: string | null; urgent: boolean }[];
   desk?: { waiting: number; urgent: number; held: number; awaiting_approval: number };
+  /** Decision 91: how the period's decisions landed, where the desk has results. */
+  results?: { title: string; result: CardResult }[];
 };
 
 const median = (values: number[]) => {
@@ -146,6 +149,10 @@ export function drawBrief(facts: BriefFacts, narrative: string, now: Date): stri
     "## Waiting on you", "",
     ...(facts.waiting.length ? facts.waiting.map(card => `- ${card.urgent ? "🔴 " : ""}**${escapeCanvas(card.title)}**${card.due_at ? ` · due ${clock(card.due_at)}` : ""}`) : ["Nothing. Even St. Eve takes the afternoon off."]), "",
   ];
+  if (facts.results?.length) {
+    lines.push("## How it landed", "",
+      ...facts.results.map(({ title, result }) => `- **${escapeCanvas(title)}** · ${escapeCanvas(resultLine(result))}`), "");
+  }
   if (facts.desk) {
     lines.push("## The desk now", "", `${facts.desk.waiting} waiting · ${facts.desk.urgent} urgent · ${facts.desk.awaiting_approval} for a second approval · ${facts.desk.held} on hold`, "");
   }
@@ -182,6 +189,13 @@ export async function buildBrief(
     }
   }
   const facts = briefFacts(period, receipts, cards, waiting, now);
+  // Decision 91: how each decision in the period landed, as this person may see it.
+  const results: NonNullable<BriefFacts["results"]> = [];
+  for (const cardId of new Set(receipts.filter(receipt => receipt.action === "decide" && receipt.outcome === "done").map(receipt => receipt.card_id))) {
+    const result = await resultsAs(actor, cardId).catch(() => null);
+    if (result) results.push({ title: cards.get(cardId)?.title || cardId, result });
+  }
+  if (results.length) facts.results = results;
   const report = (await deskRooms())?.find(room => room.kind === "report" && room.counts);
   if (report?.counts) facts.desk = report.counts;
   const narrative = await narrate(facts, writer === undefined ? await modelWriter().catch(() => null) : writer);

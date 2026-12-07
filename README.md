@@ -43,6 +43,7 @@ Everything Steve does in Slack uses Slack's own surfaces. Buttons and commands r
 - **The Home tab** shows your queue. The **What's waiting** shortcut opens it from anywhere.
 - **`/steve connect`** sets a workspace up in one step: link to the desk if needed, pick what to bring in, and Steve builds the rooms, their command centers, his HQ and the bookmarks, with one message that ticks off each piece as it lands.
 - **`/steve`** shows your queue to you alone. `/steve time 15:00 UTC` shows a time to everyone in their own zone. `/steve log` makes a read-only canvas of the last 7 days of decisions. `/steve brief` makes your brief. `/steve bookmark` adds Steve to a channel's bookmarks.
+- **How it landed:** some minutes after an approved answer goes out, the desk reports reach, engagement and sentiment, and Steve posts "📈 How it landed" in the card's thread for whoever decided and followed it. The brief and each command center show the same.
 - **Link previews:** paste a card's link and Steve unfurls it. Your own DM shows the card; a channel shows only that a decision is waiting.
 - **Channel-first:** in a channel Steve answers with counts only. Cards go to each person's DM.
 - **Rooms:** `/steve rooms` lists the desk's rooms; a room manager sets them up as private channels. A card shows whole in a room only if everyone there may see it, and nobody decides in a room: **Open in my DM**.

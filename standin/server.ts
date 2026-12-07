@@ -19,6 +19,16 @@ type StandinOptions = {
   store?: LogStore;
   /** Decision 76: where to send a signed `card.changed` event after each change, and the shared secret. */
   events?: { url: string; secret: string };
+  /** Decision 91: minutes from a decision to its made-up results. */
+  resultsAfterMinutes?: number;
+  /** Decision 91: run a task later (the results event). Tests pass their own. */
+  later?: (task: () => Promise<void>, ms: number, context: HandleContext) => void;
+};
+
+/** Wait, then run; a host keeps the request alive for it. */
+const waitThen = (task: () => Promise<void>, ms: number, context: HandleContext) => {
+  const done = new Promise<void>(resolve => setTimeout(resolve, ms)).then(task);
+  context.waitUntil?.(done);
 };
 
 /** Lets a host keep the request alive until the change event is sent. */
@@ -31,7 +41,7 @@ function problem(status: number, code: DeskError["problem"]["code"], message: st
   return Response.json({ code, message }, { status });
 }
 
-export function createStandin({ fixture, actors, token, now = Date.now, publicUrl, store, events }: StandinOptions) {
+export function createStandin({ fixture, actors, token, now = Date.now, publicUrl, store, events, resultsAfterMinutes, later = waitThen }: StandinOptions) {
   if (!token.trim()) throw new Error("Set DESK_TOKEN before starting the stand-in.");
   const expected = Buffer.from(token);
   // While a log replays, the desk's clock reads each write's own time.
@@ -41,14 +51,14 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
   const newId = () => replayId ?? randomUUID();
   // Decision 85: a person's chat actors, from the actor map, so Steve can mention them.
   const actorsOf = (personId: string) => Object.entries(actorMap()).filter(([, id]) => id === personId).map(([actor]) => actor);
-  let desk = createDesk(fixture, clock, { publicUrl, newId, actorsOf });
+  let desk = createDesk(fixture, clock, { publicUrl, newId, actorsOf, resultsAfterMinutes });
   const people = new Map(fixture.people.map((person) => [person.id, person]));
   let log: DeskLog | null = null;
   let tag: string | null = null;
 
   function replay(next: DeskLog) {
     replayClock = next.started_at;
-    const fresh = createDesk(fixture, clock, { publicUrl, newId, actorsOf });
+    const fresh = createDesk(fixture, clock, { publicUrl, newId, actorsOf, resultsAfterMinutes });
     for (const write of next.writes) {
       const person = people.get(write.person);
       if (!person) continue;
@@ -129,6 +139,18 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
       .then((response) => { if (!response.ok) console.warn("Change event", { outcome: response.status }); })
       .catch(() => console.warn("Change event", { outcome: "unreachable" }));
     context.waitUntil?.(sent);
+  }
+
+  /** Decision 91: once a decided card's results are in, say so, signed like a change. */
+  function announceResults(cardId: string, context: HandleContext) {
+    const due = desk.resultsDueAt(cardId);
+    if (!events || due === undefined) return;
+    later(async () => {
+      const { body, headers } = signedEvent({ id: `${cardId}:results`, type: "card.results", card_id: cardId, at: new Date(due).toISOString() }, events.secret, Date.now());
+      await fetch(events.url, { method: "POST", headers, body })
+        .then((response) => { if (!response.ok) console.warn("Results event", { outcome: response.status }); })
+        .catch(() => console.warn("Results event", { outcome: "unreachable" }));
+    }, Math.max(0, due - now()), context);
   }
 
   async function handle(request: Request, context: HandleContext = {}): Promise<Response> {
@@ -219,13 +241,14 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
         );
         return Response.json(answer);
       }
-      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release|suggestions))?$/.exec(path);
+      const card = /^\/v1\/cards\/([^/]+)(?:\/(checks|decisions|actions|activity|claim|release|suggestions|results))?$/.exec(path);
       if (card) {
         const id = decodeURIComponent(card[1]);
         const operation = card[2];
         if (request.method === "GET") {
           if (!operation) return Response.json(desk.getCard(person, id));
           if (operation === "activity") return Response.json({ receipts: desk.listActivity(person, id) });
+          if (operation === "results") return Response.json(desk.getCardResults(person, id));
         }
         if (request.method === "POST" && (operation === "claim" || operation === "release")) {
           // Decision 83: an optional version and Idempotency-Key make a retry safe.
@@ -269,7 +292,10 @@ export function createStandin({ fixture, actors, token, now = Date.now, publicUr
             () => desk.write(actor, person, id, operation, key, body),
           );
           // A repeated key changes nothing, so it announces nothing.
-          if (desk.cardVersion(id) !== before) announce(id, context);
+          if (desk.cardVersion(id) !== before) {
+            announce(id, context);
+            if (operation === "decisions") announceResults(id, context);
+          }
           return Response.json(receipt);
         }
       }
@@ -330,6 +356,12 @@ export function standinEvents(url = process.env.DESK_EVENTS_URL, secret = proces
   return url && secret ? { url, secret } : undefined;
 }
 
+/** Decision 91: `STANDIN_RESULTS_MINUTES`, when set to a number of minutes. */
+export function resultsMinutes(value = process.env.STANDIN_RESULTS_MINUTES) {
+  const minutes = Number(value);
+  return value?.trim() && Number.isFinite(minutes) && minutes >= 0 ? minutes : undefined;
+}
+
 function readActors(): ActorMap {
   let source: string;
   try {
@@ -360,7 +392,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const fixture: Fixture = JSON.parse(readFileSync(source, "utf8"));
     const standin = createStandin({
       fixture, actors: readActors, token, publicUrl: process.env.STANDIN_PUBLIC_URL || undefined,
-      events: standinEvents(),
+      events: standinEvents(), resultsAfterMinutes: resultsMinutes(),
     });
     console.log(`Stand-in desk listening at ${await standin.listen(port)}`);
   } catch {
