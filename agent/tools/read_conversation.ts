@@ -15,9 +15,12 @@ import { botTokenFor } from "../lib/workspaces.ts";
 
 const LIMIT = 50;
 const PAGES = 10;
+const KEPT = new Set(["thread_broadcast", "bot_message"]);
 
 const PLAIN: Record<string, string> = {
-  missing_scope: "Steve can read only private channels he was invited to. Ask the person to invite Steve, or to paste the message.",
+  // Seen live: the app was installed without `groups:history`. Inviting Steve can't fix that, so say what can.
+  missing_scope: "Steve's Slack app doesn't have permission to read private channels yet (the groups:history scope). " +
+    "Inviting Steve won't fix it: a workspace admin needs to reinstall the app. Until then, ask the person to paste the message.",
   not_in_channel: "Steve isn't in that channel. Ask the person to invite Steve to it first.",
   channel_not_found: "Steve can't see that channel. Ask the person to invite Steve to it first.",
   thread_not_found: "That thread isn't there any more.",
@@ -52,6 +55,8 @@ function at(ts: unknown) {
  * most messages; with none, the member id stands. No extra scope is needed.
  */
 function authorOf(message: Record<string, unknown>): string | null {
+  // A message an integration sent under a name (a support inbox forwarding a customer) carries `username`.
+  if (message.subtype === "bot_message" && typeof message.username === "string" && message.username.trim()) return message.username.trim();
   const profile = message.user_profile as { display_name?: unknown; real_name?: unknown } | undefined;
   for (const name of [profile?.display_name, profile?.real_name]) if (typeof name === "string" && name.trim()) return name.trim();
   return typeof message.user === "string" ? message.user : null;
@@ -84,8 +89,9 @@ export default defineTool({
     // `history` comes newest first; `replies` oldest first.
     const ordered = threadTs ? raw : [...raw].reverse();
     const messages = ordered.slice(-LIMIT)
-      // Only what people wrote: no joins, topic changes or other system lines.
-      .filter(message => typeof message.text === "string" && message.text && (!message.subtype || message.subtype === "thread_broadcast"))
+      // Only what was written: no joins, topic changes or other system lines. Messages an integration
+      // sends under a name (`bot_message`, seen live: a support inbox) count, since a customer's words often arrive that way.
+      .filter(message => typeof message.text === "string" && message.text && (!message.subtype || KEPT.has(String(message.subtype))))
       .map(message => ({
         author: authorOf(message),
         text: String(message.text),

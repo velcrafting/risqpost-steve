@@ -127,6 +127,7 @@ test("read_conversation reads only for a member of the conversation, oldest firs
   process.env = { SLACK_BOT_TOKEN: "default-credential", SLACK_BOT_TOKEN_TSAND: "sandbox-credential" };
   const seen: { method: string; token: string | null }[] = [];
   let members = ["UREVIEW"];
+  let historyError: string | undefined;
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const method = new URL(request.url).pathname.split("/").at(-1)!;
@@ -139,9 +140,11 @@ test("read_conversation reads only for a member of the conversation, oldest firs
       ] });
     }
     if (method === "conversations.history") {
+      if (historyError) return Response.json({ ok: false, error: historyError });
       return Response.json({ ok: true, messages: [
         { user: "UB", text: "newest", ts: "1796400060.000200" },
         { user: "UC", subtype: "channel_join", text: "<@UC> has joined the channel", ts: "1796400030.000100" },
+        { bot_id: "BINBOX", subtype: "bot_message", username: "Support inbox", text: "Did you leak my email?", ts: "1796400010.000100" },
         { user: "UA", text: "oldest", ts: "1796400000.000100" },
       ] });
     }
@@ -160,7 +163,8 @@ test("read_conversation reads only for a member of the conversation, oldest firs
   assert.ok(seen.every(({ token }) => token?.endsWith(" sandbox-credential")));
 
   const channel = await run({ channel: "G0CARE" });
-  assert.deepEqual((channel.messages as { text: string }[]).map(({ text }) => text), ["oldest", "newest"]);
+  assert.deepEqual((channel.messages as { text: string }[]).map(({ text }) => text), ["oldest", "Did you leak my email?", "newest"]);
+  assert.equal((channel.messages as { author: string }[])[1].author, "Support inbox", "an integration's message counts, by the name it gave");
   assert.deepEqual(channel.reply_to, { channel: "G0CARE", thread_ts: "1796400060.000200" });
 
   members = ["USOMEONE"];
@@ -170,6 +174,14 @@ test("read_conversation reads only for a member of the conversation, oldest firs
   assert.deepEqual(seen.slice(before).map(({ method }) => method), ["conversations.members"]);
 
   await assert.rejects(run({ channel: "G0CARE" }, null), /person he can identify/);
+
+  // Seen live: without groups:history the reason must not send the person off to invite Steve.
+  members = ["UREVIEW"];
+  historyError = "missing_scope";
+  const unscoped = await run({ channel: "G0CARE" });
+  assert.equal(unscoped.read, false);
+  assert.match(String(unscoped.reason), /reinstall/);
+  assert.doesNotMatch(String(unscoped.reason), /Ask the person to invite/);
 });
 
 // Decision 98: the approval for a drafted reply reads as the reply, not a request body.
