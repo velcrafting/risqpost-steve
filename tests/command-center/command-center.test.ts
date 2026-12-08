@@ -58,7 +58,9 @@ test("setting rooms up gives each room a command center with status, waiting car
   const care = canvasOf("steve-customer-care");
   // Two normal cards, none overdue: calm. The owner is mentioned by Slack id, from the desk's waiting_on.
   assert.match(care, /🟢 Calm\.\*\* 2 waiting · 0 urgent/);
-  assert.match(care, /\| A customer asks when the delayed order ships \| !\[\]\(@UREVIEW\) \| 🟢 \d\d:\d\d UTC \(in 40m\) \| \[Open\]\(https:\/\/slack\.invalid\/archives\/G\d+\/p\d+\) \|/);
+  // Owners are plain names: Steve rewrites the canvas on each refresh, and a mention would ping them every time.
+  assert.doesNotMatch(care, /!\[\]\(@|<@/);
+  assert.match(care, /\| A customer asks when the delayed order ships \| Mara Quill \| 🟢 \d\d:\d\d UTC \(in 40m\) \| \[Open\]\(https:\/\/slack\.invalid\/archives\/G\d+\/p\d+\) \|/);
   assert.match(care, /⏸️/, "the held card shows it is on hold");
   assert.match(care, /## Today's escalations\n\nNo escalations today\./);
 
@@ -86,7 +88,7 @@ test("a change rewrites the canvas: the escalation joins today's checklist and t
   await syncRooms(botRequest, { cardId: "c-102", now: new Date(now) });
   assert.ok(steve.calls.slice(edits).some(({ method }) => method === "canvases.edit"), "the canvas is rewritten, not made again");
   const escalations = canvasOf("steve-escalations");
-  assert.match(escalations, /- \[ \] \*\*[^*]+\*\* → !\[\]\(@ULEGAL\) · Mara Quill escalated/);
+  assert.match(escalations, /- \[ \] \*\*[^*]+\*\* → Priya Nair · Mara Quill escalated/);
   assert.match(escalations, /## Last 24h\n\n- 14:02 UTC · \*\*/);
 });
 

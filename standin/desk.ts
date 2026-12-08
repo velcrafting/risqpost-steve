@@ -464,6 +464,12 @@ export function createDesk(fixture: Fixture, now: () => number = Date.now, { pub
         id: room.id, group: groups.get(room.group)?.label ?? room.group, slug: room.slug,
         crisis: crisis.length > 0, card_ids: crisis.map((card) => card.summary.id),
         responders: roomActors(room.responders, actors), execs: roomActors(room.execs, actors), managers: roomActors(room.managers, actors),
+        // 0.16.0: the desk's names for the people listed, so the canvas need not mention them.
+        people: [...new Set([...room.responders, ...room.execs, ...room.managers])].flatMap((id) => {
+          const person = people.get(id);
+          const listed = Object.entries(actors).filter(([actor, owner]) => owner === id && actorPattern.test(actor)).map(([actor]) => actor);
+          return person && listed.length ? [{ id: person.id, display_name: person.display_name, actors: listed }] : [];
+        }),
         ...(crisis.length && spikes.get(room.id) && { signal: spikes.get(room.id) }),
       };
     });

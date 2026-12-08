@@ -196,4 +196,4 @@ Each card gives: what you see, what it means for you, how it works, and the eve 
 | Content calendar | ✅ | Dates look ahead. Both Lists open view-only from the HQ bookmarks (seen live after decision 97) |
 | Work Objects | ⏳ | On since the 7 December deploy. Slack refused the reference type `steve.card`, so no preview showed; decision 99 fixes it (Slack accepts the new type in a replay). The side panel and edits wait for that deploy |
 
-**The numbers.** eve 1.9.0. Desk contract 0.15.0. 259 tests: 258 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.
+**The numbers.** eve 1.9.0. Desk contract 0.16.0. 259 tests: 258 pass, 1 to do. `pnpm run check` validates the project, the generated desk types, types, tests, `eve info` and `eve build`.

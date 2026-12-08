@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { CARD_ACTIONS } from "../../agent/lib/card-actions.ts";
 import { botRequest, followChange } from "../../agent/lib/card-follow.ts";
-import { memoryTrailStore, readTrail, setTrailStore } from "../../agent/lib/card-trail.ts";
-import { ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
+import { addPlace, memoryTrailStore, readTrail, setTrailStore } from "../../agent/lib/card-trail.ts";
+import { alertOwner, ROOM_ACTIONS, syncRooms } from "../../agent/lib/rooms.ts";
 import { cardStrings, signingSecret, startSteve } from "../support/harness.ts";
 import { signSlackAction } from "../support/sign-slack.ts";
 
@@ -58,8 +58,14 @@ async function setup(t: TestContext) {
 }
 
 const text = (value: unknown) => JSON.stringify(value);
-const inChannel = (calls: { method: string; body: Record<string, unknown> }[], channel: string) =>
-  calls.filter(({ method, body }) => method === "chat.postMessage" && body.channel === channel);
+type Call = { method: string; body: Record<string, unknown> };
+/** The room's own messages: the cards, not the replies in their threads. */
+const inChannel = (calls: Call[], channel: string) =>
+  calls.filter(({ method, body }) => method === "chat.postMessage" && body.channel === channel && !body.thread_ts);
+/** The one-time "now waits on you" pings, in the cards' threads. */
+const pings = (calls: Call[], channel: string) =>
+  calls.filter(({ method, body }) => method === "chat.postMessage" && body.channel === channel && body.thread_ts)
+    .map(({ body }) => [body.thread_ts, body.text]);
 
 test("/steve rooms lists the desk's rooms, and offers set-up only to a manager", async t => {
   const { steve } = await setup(t);
@@ -111,6 +117,10 @@ test("Set up rooms creates private channels, invites the desk's members, and kee
   assert.equal(inChannel(steve.calls, escalations).length, 1);
   assert.match(text(inChannel(steve.calls, report)[0].body), /The desk now/);
   assert.match(text(steve.responses.at(-1)!.body), /created, 3 invited, 2 cards in, 1 locked/);
+  // Each whole card that waits on someone here pings them once, in its own thread; a locked card pings nobody.
+  const waits = (user: string) => `<@${user}> this card now waits on you. Open it to act in your DM.`;
+  assert.deepEqual(pings(steve.calls, care), [[(await readTrail("c-101")).places[0].ts, waits("UREVIEW")], [pings(steve.calls, care)[1][0], waits("ULEAD")]]);
+  assert.equal(pings(steve.calls, voice).length, 2);
   assert.equal(steve.responses.at(-1)!.body.replace_original, true);
 
   // Each room card is a place in the card's trail, drawn for the room.
@@ -163,6 +173,7 @@ test("an escalated card goes into the escalations room after the change", async 
   const { steve, world } = await setup(t);
   await steve.deliver(signSlackAction(signingSecret, { actionId: ROOM_ACTIONS.setup, value: "setup", userId: "ULEAD", responseUrl }));
   const escalations = world.names.get("steve-escalations")!;
+  const care = world.names.get("steve-customer-care")!;
   assert.equal(inChannel(steve.calls, escalations).length, 1);
 
   const escalated = await (await steve.deskWrite("/v1/cards/c-101/actions", reviewer, { version: "1", action: "escalate", reason_id: "r-lead" })).json() as { outcome: string };
@@ -172,4 +183,37 @@ test("an escalated card goes into the escalations room after the change", async 
   assert.match(text(inChannel(steve.calls, escalations)[1].body), /A customer asks when the delayed order ships/);
   // Once there, it stays one message.
   assert.deepEqual(await syncRooms(botRequest, { cardId: "c-101" }), ["already", "already"]);
+
+  // The new owner hears it once in each room; a redraw with the same owner, and a canvas refresh, ping nobody.
+  const waits = (user: string) => `<@${user}> this card now waits on you. Open it to act in your DM.`;
+  assert.deepEqual(pings(steve.calls, escalations).at(-1)![1], waits("ULEAD"));
+  const [place] = (await readTrail("c-101")).places.filter(entry => entry.channel === care);
+  await followChange("c-101", botRequest);
+  assert.deepEqual(pings(steve.calls, care).at(-1), [place.ts, waits("ULEAD")]);
+  const told = steve.calls.length;
+  await followChange("c-101", botRequest);
+  await syncRooms(botRequest, { cardId: "c-101" });
+  assert.equal(steve.calls.slice(told).filter(({ method, body }) => method === "chat.postMessage" && body.thread_ts).length, 0);
+});
+
+test("a room message from before Steve kept owners is recorded without a ping; a new owner after that is pinged once", async t => {
+  setTrailStore(memoryTrailStore());
+  t.after(() => setTrailStore(undefined));
+  const sent: Call[] = [];
+  const request = (async (method: string, body: Record<string, unknown>) => {
+    sent.push({ method, body });
+    return { ok: true };
+  }) as never;
+  const place = { channel: "G1", ts: "1.000001", actor: "room:room-care" };
+  await addPlace("c-9", place);
+  assert.equal(await alertOwner(request, "c-9", place, "UREVIEW", undefined), "noted");
+  assert.equal(sent.length, 0);
+  const known = (await readTrail("c-9")).places[0].owner;
+  assert.equal(known, "UREVIEW");
+  assert.equal(await alertOwner(request, "c-9", place, "UREVIEW", known), "quiet");
+  assert.equal(await alertOwner(request, "c-9", place, "ULEAD", known), "alerted");
+  assert.deepEqual(sent.map(({ body }) => [body.thread_ts, body.text]), [["1.000001", "<@ULEAD> this card now waits on you. Open it to act in your DM."]]);
+  // Nobody to wait on: nothing to say, but the room's record moves on.
+  assert.equal(await alertOwner(request, "c-9", place, "", "ULEAD"), "noted");
+  assert.equal(sent.length, 1);
 });

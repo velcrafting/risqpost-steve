@@ -22,11 +22,14 @@ export function userOf(teamId: string, actor: string) {
   return platform === "slack" && team === teamId && user && /^[UW][A-Z0-9]+$/.test(user) ? user : undefined;
 }
 
-/** A person in a canvas: a mention when the desk names their actor in this workspace, else their name. */
-export function canvasPerson(person: Pick<Person, "display_name" | "actors"> | null | undefined, teamId: string): string {
-  if (!person) return "—";
-  const user = (person.actors ?? []).map(actor => userOf(teamId, actor)).find(Boolean);
-  return user ? `![](@${user})` : escapeCanvas(person.display_name) || "—";
+/**
+ * A person in a canvas, by the desk's name for them, as plain text. Steve
+ * rewrites a canvas on every refresh, and Slack treats each mention in the new
+ * copy as a fresh one, so a mention here would ping the same people again and
+ * again. A person hears that a card waits on them once, from `alertOwner`.
+ */
+export function canvasPerson(person: Pick<Person, "display_name"> | null | undefined): string {
+  return escapeCanvas(person?.display_name ?? "") || "—";
 }
 
 const SHORTCODES: Record<string, string> = {

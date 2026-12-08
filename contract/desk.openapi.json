@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Desk contract",
-    "version": "0.15.0",
+    "version": "0.16.0",
     "description": "The contract between Steve and one source of decisions (a desk). The desk owns every rule: who a person is, what they may see and do, which checks an edit must pass, and where an escalation goes. Steve owns none."
   },
   "servers": [
@@ -2865,6 +2865,13 @@
           },
           "signal": {
             "$ref": "#/components/schemas/Signal"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "The people this war room lists, by the desk's name, so Steve can show roles as plain text in the canvas without mentioning anyone. Optional, added in 0.16.0."
           }
         }
       },

@@ -193,6 +193,7 @@ export type WarRoom = {
   "execs": Array<string>;
   "managers": Array<string>;
   "signal"?: Signal;
+  "people"?: Array<Person>;
 };
 
 export type JoinAnswer = {

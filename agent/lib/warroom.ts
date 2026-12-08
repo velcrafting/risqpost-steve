@@ -89,7 +89,26 @@ async function channelInfo(request: Request, channel: string) {
 }
 
 /** What the war room's canvas is drawn from. */
-type Incident = { room: WarRoom; cards: { id: string; card: Card | null }[]; timeline: Receipt[]; startedAt: number };
+type Incident = {
+  room: WarRoom; cards: { id: string; card: Card | null }[]; timeline: Receipt[]; startedAt: number;
+  /** The desk's name for each actor it names anywhere here, so the canvas can show people without mentioning them. */
+  names?: Map<string, string>;
+};
+
+/** Names for actors, from what the desk already said: the war room's people (0.16.0), receipts and the cards' people. */
+function deskNames(room: WarRoom, cards: Incident["cards"], timeline: Receipt[]): Map<string, string> {
+  const names = new Map<string, string>();
+  const note = (actor: string, name: string | undefined) => {
+    if (name?.trim() && !names.has(actor)) names.set(actor, name.trim());
+  };
+  const people = [
+    ...(room.people ?? []),
+    ...timeline.flatMap(receipt => [receipt.actor, ...(receipt.next ? [receipt.next] : [])]),
+    ...cards.flatMap(({ card }) => card?.waiting_on ? [card.waiting_on] : []),
+  ];
+  for (const person of people) for (const actor of person.actors ?? []) note(actor, person.display_name);
+  return names;
+}
 
 async function gather(request: Request, room: WarRoom, channel: string, me: Me, startedAt: number): Promise<Incident> {
   const people = (await channelMembers(request, channel)).filter(id => id !== me.userId).map(id => actorFromSlack(me.teamId, id));
@@ -108,23 +127,25 @@ async function gather(request: Request, room: WarRoom, channel: string, me: Me, 
   const timeline = (await sharedReceipts(people, new Date(startedAt)))
     .filter(receipt => cards.some(entry => entry.id === receipt.card_id && entry.card) || room.card_ids.length === 0)
     .sort((a, b) => a.at.localeCompare(b.at));
-  return { room, cards, timeline, startedAt };
+  return { room, cards, timeline, startedAt, names: deskNames(room, cards, timeline) };
 }
 
 const since = (at: string, startedAt: number) => `+${elapsed((Date.parse(at) - startedAt) / 60_000)}`;
 const actedBy = (timeline: Receipt[], actor: string) => timeline.find(receipt => receipt.actor.actors?.includes(actor));
 
-function roleLine(label: string, actor: string | undefined, timeline: Receipt[], teamId: string) {
+/** A role, by name as plain text: the canvas is rewritten on every refresh, and a mention would ping them each time. */
+function roleLine(label: string, actor: string | undefined, timeline: Receipt[], teamId: string, names: Map<string, string> = new Map()) {
   if (!actor) return `- [ ] ${label}: nobody named by the desk`;
-  const user = userOf(teamId, actor);
   const acted = actedBy(timeline, actor);
-  return `- [${acted ? "x" : " "}] ${label}: ${user ? `![](@${user})` : "someone outside this workspace"}${acted ? ` · acted ${clock(acted.at)}` : ""}`;
+  const name = escapeCanvas(names.get(actor) ?? "")
+    || (userOf(teamId, actor) ? "a member of this channel" : "someone outside this workspace");
+  return `- [${acted ? "x" : " "}] ${label}: ${name}${acted ? ` · acted ${clock(acted.at)}` : ""}`;
 }
 
-function cardLines(incident: Incident, teamId: string) {
+function cardLines(incident: Incident) {
   if (!incident.cards.length) return ["No crisis cards on the desk now."];
   return incident.cards.map(({ id, card }) => card
-    ? `- ${card.priority === "urgent" ? "🔴 " : ""}**${escapeCanvas(card.title) || "Decision"}** · ${card.state === "done" ? "done" : `waiting on ${canvasPerson(card.waiting_on, teamId)}`}`
+    ? `- ${card.priority === "urgent" ? "🔴 " : ""}**${escapeCanvas(card.title) || "Decision"}** · ${card.state === "done" ? "done" : `waiting on ${canvasPerson(card.waiting_on)}`}`
     : `- 🔒 A crisis card not everyone here may see (${escapeCanvas(id)})`);
 }
 
@@ -174,9 +195,9 @@ export function drawSignal(signal: Signal): string[] {
 export function drawIncident(incident: Incident, teamId: string, now: Date): string {
   const { room, timeline } = incident;
   const roles = [
-    roleLine("Incident lead", room.managers[0], timeline, teamId),
-    ...room.responders.map(actor => roleLine("Responder", actor, timeline, teamId)),
-    roleLine("Executive", room.execs[0], timeline, teamId),
+    roleLine("Incident lead", room.managers[0], timeline, teamId, incident.names),
+    ...room.responders.map(actor => roleLine("Responder", actor, timeline, teamId, incident.names)),
+    roleLine("Executive", room.execs[0], timeline, teamId, incident.names),
   ];
   // Slack shows the tab's title, "War room · group", above the canvas: no heading of Steve's own.
   return [
@@ -184,14 +205,14 @@ export function drawIncident(incident: Incident, teamId: string, now: Date): str
     `_${WARROOM_PURPOSE}_`, "",
     ...(room.signal ? drawSignal(room.signal) : []),
     "## Roles", "", ...roles, "",
-    "## Crisis cards", "", ...cardLines(incident, teamId), "",
+    "## Crisis cards", "", ...cardLines(incident), "",
     "## Timeline", "", ...timelineLines(incident), "",
     "---", "", `_${CANVAS_FOOTER} Updated ${clock(now.toISOString())}. Decisions are made in each person's DM; the desk keeps the record._`,
   ].join("\n");
 }
 
-function who(person: Person, teamId: string) {
-  return canvasPerson(person, teamId);
+function who(person: Person) {
+  return canvasPerson(person);
 }
 
 /** What Stand down leaves behind: the review. */
@@ -216,8 +237,8 @@ export function drawReview(incident: Incident, stoodDownBy: string, teamId: stri
     ...(decisions.length ? decisions.map(receipt => `- ${clock(receipt.at)} · ${escapeCanvas(withoutClock(receipt.summary))}`) : ["No decision was made in the war room."]), "",
     "## Who acted", "",
     ...(counts.size ? [...counts.values()].sort((a, b) => b.actions - a.actions)
-      .map(({ person, actions }) => `- ${who(person, teamId)}: ${actions} action${actions === 1 ? "" : "s"}`) : ["Nobody acted."]), "",
-    "## Crisis cards", "", ...cardLines(incident, teamId), "",
+      .map(({ person, actions }) => `- ${who(person)}: ${actions} action${actions === 1 ? "" : "s"}`) : ["Nobody acted."]), "",
+    "## Crisis cards", "", ...cardLines(incident), "",
     "## Timeline", "", ...timelineLines(incident), `- ${clock(now.toISOString())} (+${elapsed((now.getTime() - startedAt) / 60_000)}) · Stood down`, "",
     "---", "", `_${CANVAS_FOOTER} The desk keeps the record; this is a copy._`,
   ].join("\n");

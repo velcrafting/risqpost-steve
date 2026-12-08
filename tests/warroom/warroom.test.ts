@@ -64,8 +64,10 @@ test("only a manager the desk names opens a war room with /steve warroom", async
   // The tab's title names the war room; Steve adds no heading of his own.
   assert.equal(room.tabs![0].label, `War room · ${fixture.groups.find(entry => entry.id === fixture.warrooms[0].group)!.label}`);
   assert.doesNotMatch(canvas, /^# /m);
-  assert.match(canvas, /## Roles\n\n- \[ \] Incident lead: !\[\]\(@ULEAD\)/);
-  assert.match(canvas, /- \[ \] Executive: !\[\]\(@UOWNER\)/);
+  assert.match(canvas, /## Roles\n\n- \[ \] Incident lead: Dana Okafor\n/);
+  // Roles are plain names: the canvas is rewritten on every refresh, and a mention would ping them each time.
+  assert.doesNotMatch(canvas, /!\[\]\(@|<@/);
+  assert.match(canvas, /- \[ \] Executive: Sam Reyes\n/);
   assert.match(canvas, /## Timeline\n\n- 14:02 UTC \(\+00:00\) · War room opened/);
 
   // Asking again finds the same room.
@@ -92,7 +94,7 @@ test("a crisis the desk flags opens the war room by itself; activity fills the t
   assert.match(canvas(), /🔴 Live · 00:50 in/);
   assert.match(canvas(), /- 14:02 UTC \(\+00:00\) · Mara Quill escalated/);
   // The reviewer acted, so their role is ticked.
-  assert.match(canvas(), /- \[x\] Responder: !\[\]\(@UREVIEW\) · acted 14:02 UTC/);
+  assert.match(canvas(), /- \[x\] Responder: Mara Quill · acted 14:02 UTC/);
   assert.equal(steve.calls.filter(({ method }) => method === "conversations.create").length, 1);
 });
 
@@ -130,7 +132,7 @@ test("Stand down is for managers: it writes the review, archives the channel, an
   assert.ok(review.startsWith(`# ✅ Incident review · ${group}\n`));
   assert.match(review, /Stood down\*\* at 15:32 UTC by !\[\]\(@ULEAD\), after 01:30/);
   assert.match(review, /Time to first response: 00:00 \(Mara Quill\)/);
-  assert.match(review, /## Who acted\n\n- !\[\]\(@UREVIEW\): 1 action/);
+  assert.match(review, /## Who acted\n\n- Mara Quill: 1 action/);
   // The review takes over the war room's own canvas tab; no second tab.
   assert.equal(room.tabs!.length, 1);
 

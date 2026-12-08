@@ -159,7 +159,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
         }
         const title = `${row.card.priority === "urgent" ? "🔴 " : ""}${row.card.held_reason ? "⏸️ " : ""}${escapeCanvas(row.card.title) || "Decision"}`;
         const due = row.card.due_at ? `${dueDot(row.card.due_at, now)} ${dayClock(row.card.due_at, now)} (${relative(row.card.due_at, now)})` : "—";
-        lines.push(`| ${cell(title)} | ${canvasPerson(row.card.waiting_on, teamId)} | ${cell(due)} | ${open} |`);
+        lines.push(`| ${cell(title)} | ${canvasPerson(row.card.waiting_on)} | ${cell(due)} | ${open} |`);
       }
       lines.push("");
     }
@@ -173,7 +173,7 @@ export function drawCommandCenter(room: Pick<Room, "name" | "purpose" | "kind" |
     for (const receipt of escalations) {
       const done = picture.finished.has(receipt.card_id) ? "x" : " ";
       const title = escapeCanvas(picture.titles.get(receipt.card_id) ?? receipt.card_id);
-      const to = receipt.next ? ` → ${canvasPerson(receipt.next, teamId)}` : "";
+      const to = receipt.next ? ` → ${canvasPerson(receipt.next)}` : "";
       lines.push(`- [${done}] **${title}**${to} · ${escapeCanvas(receipt.summary)}`);
     }
     lines.push("");

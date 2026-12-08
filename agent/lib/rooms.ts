@@ -10,7 +10,8 @@
 import type { SlackHandle, SlackInteractionAction, SlackInteractionContext } from "eve/channels/slack";
 import { actorFromSlack } from "./actor.ts";
 import { drawCard, drawLockedCard, drawRefusal, drawRoomReport, escapeSlack, toSlackMessage, type Drawn } from "./cards.ts";
-import { addPlace, readTrail, removePlace, type Place } from "./card-trail.ts";
+import { addPlace, readTrail, removePlace, setPlaceOwner, type Place } from "./card-trail.ts";
+import { userOf } from "./canvas.ts";
 import type { Card, Room } from "./desk-types.ts";
 import { refreshCommandCenter, refreshCommandCenters } from "./command-center.ts";
 import { refreshHub } from "./hub.ts";
@@ -54,6 +55,33 @@ function drawForRoom(view: { card: Card | null; seen: Card | null }, cardId: str
   return drawLockedCard({ id: cardId, version: view.seen?.version ?? "0" });
 }
 
+/** The Slack user a card waits on in this workspace, or "" for nobody here. A locked card (null) names nobody. */
+export function ownerOf(card: Card | null, teamId: string): string {
+  if (!card || card.state === "done") return "";
+  return (card.waiting_on?.actors ?? []).map(actor => userOf(teamId, actor)).find(Boolean) ?? "";
+}
+
+/**
+ * The one ping that a card now waits on someone: a reply in the card's thread
+ * in the room, sent only when the owner is new to this room's message. Canvases
+ * name owners as plain text, so a refresh never pings anyone.
+ * `known` is the owner the room was last told about; undefined for a message
+ * from before Steve kept it, which is recorded without a ping.
+ */
+export async function alertOwner(request: Request, cardId: string, place: Pick<Place, "channel" | "ts">, owner: string, known: string | undefined) {
+  if (known === owner) return "quiet";
+  const fresh = known !== undefined && owner !== "";
+  if (fresh) {
+    const sent = await call(request, "chat.postMessage", {
+      channel: place.channel, thread_ts: place.ts,
+      text: `<@${owner}> this card now waits on you. Open it to act in your DM.`,
+    });
+    if (!sent.ok) return "failed";
+  }
+  await setPlaceOwner(cardId, place, owner);
+  return fresh ? "alerted" : "noted";
+}
+
 /** Put one card into a room, unless it is already there. */
 export async function placeCard(request: Request, room: Pick<Room, "id">, channel: string, cardId: string, me: { userId: string; teamId: string }, now: Date) {
   const trail = await readTrail(cardId, now.getTime());
@@ -61,7 +89,10 @@ export async function placeCard(request: Request, room: Pick<Room, "id">, channe
   const view = await roomView(request, channel, cardId, me);
   const sent = await call(request, "chat.postMessage", { channel, ...toSlackMessage(drawForRoom(view, cardId, now)) });
   if (!sent.ok || typeof sent.ts !== "string") return "failed";
-  await addPlace(cardId, { channel, ts: sent.ts, actor: `${ROOM_ACTOR}${room.id}` }, now.getTime());
+  const place = { channel, ts: sent.ts, actor: `${ROOM_ACTOR}${room.id}`, owner: "" };
+  await addPlace(cardId, place, now.getTime());
+  // A card that arrives waiting on someone is new to them: one ping, in its thread.
+  await alertOwner(request, cardId, place, ownerOf(view.card, me.teamId), "").catch(() => "failed");
   return view.card ? "placed" : "locked";
 }
 
@@ -251,6 +282,8 @@ export async function redrawRoomPlace(request: Request, cardId: string, place: P
   }).then(r => r.ok, () => false);
   // A finished card settles and is redrawn no more. One nobody here may see stays locked until its trail expires.
   if (view.seen?.state === "done" || !updated) await removePlace(cardId, place);
+  // A locked view says nothing about the owner, so the room is told nothing and the record stays.
+  else if (view.card) await alertOwner(request, cardId, place, ownerOf(view.card, me.teamId), place.owner).catch(() => "failed");
   return updated ? "redrawn" : "failed";
 }
 

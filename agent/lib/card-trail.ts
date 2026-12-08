@@ -23,6 +23,11 @@ export type Place = {
   actor: string;
   /** The digest the card came from, carried on its buttons. */
   digestTs?: string;
+  /**
+   * In a room: the Slack user the card waited on when the room was last told,
+   * "" for nobody. Steve tells the room again only when this changes.
+   */
+  owner?: string;
   /** Milliseconds since the epoch, after which the entry is dropped. */
   until: number;
 };
@@ -151,6 +156,13 @@ export function addPlace(cardId: string, place: Omit<Place, "until">, now = Date
     trail.places = trail.places.filter(other => !samePlace(other, place));
     trail.places.push({ ...place, until: now + TRAIL_DAYS * DAY });
   }, now);
+}
+
+/** Remember who a room was last told the card waits on. */
+export function setPlaceOwner(cardId: string, place: Pick<Place, "channel" | "ts">, owner: string) {
+  return updateTrail(cardId, trail => {
+    for (const other of trail.places) if (samePlace(other, place)) other.owner = owner;
+  });
 }
 
 export function removePlace(cardId: string, place: Pick<Place, "channel" | "ts">) {
